@@ -99,6 +99,15 @@ class Root(widget.Widget):
             formatting=True
         ) )
 
+        s.add( setting.Color(
+            'pageBackground', 'transparent',
+            descr=_('Background color for all pages of the document. '
+                    'Leave as transparent for no background. Not drawn '
+                    'when exporting with a transparent background'),
+            usertext=_('Page background'),
+            formatting=True
+        ) )
+
         s.add( setting.Notes(
             'notes', '',
             descr=_('User-defined notes'),

@@ -31,6 +31,47 @@ from ..helpers import qtloops
 
 from . import widget
 from . import axis
+from . import axisticks
+
+# colorbar scalings shown with a non-linear axis
+_nonlinear_scalings = ('diverging', 'symlog', 'asinh')
+
+def symlogTicks(lo, hi, linwidth, maxmajor=9):
+    """Return major and minor ticks for a symlog/asinh axis from lo to hi.
+
+    Ticks are placed at zero and at powers of ten (positive and
+    negative) above the linear width."""
+
+    lo, hi = min(lo, hi), max(lo, hi)
+    amax = max(abs(lo), abs(hi))
+    if amax == 0 or not N.isfinite(amax):
+        return N.array([lo, hi]), N.array([])
+    lw = abs(linwidth) if linwidth else 1.
+    kmax = int(N.floor(N.log10(amax)))
+    # first decade above the linear region, so labels don't crowd zero
+    kmin = int(N.floor(N.log10(lw))) + 1
+    kmin = min(kmin, kmax)
+
+    decades = N.arange(kmin, kmax+1)
+    # thin out decades if there are too many
+    step = 1
+    while 2*len(decades[::step])+1 > maxmajor and step < len(decades):
+        step += 1
+    decades = decades[::-1][::step][::-1]
+
+    pos = 10.**decades
+    major = N.concatenate((-pos[::-1], [0.], pos))
+    minor = []
+    if step == 1:
+        for d in N.arange(kmin, kmax+1):
+            for m in range(2, 10):
+                minor += [m*10.**d, -m*10.**d]
+    minor = N.array(minor)
+
+    eps = (hi-lo)*1e-9
+    major = major[(major >= lo-eps) & (major <= hi+eps)]
+    minor = minor[(minor >= lo-eps) & (minor <= hi+eps)]
+    return major, minor
 
 def _(text, disambiguation=None, context='ColorBar'):
     """Translate text."""
@@ -115,6 +156,23 @@ class ColorBar(axis.Axis):
         s.add( setting.SettingBackwardCompat('image', 'widgetName', None) )
 
     @classmethod
+    def newWidgetDefaults(klass):
+        """Settings for colorbars created in the user interface: vertical,
+        beside the right of the graph, with text offset from the bar.
+
+        (Scripts and saved documents keep the original defaults.)"""
+        return {
+            'direction': 'vertical',
+            'horzPosn': 'manual',
+            'horzManual': 1.03,
+            'vertPosn': 'centre',
+            'otherPosition': 1.,
+            'autoRange': 'exact',
+            'TickLabels/offset': '3pt',
+            'Label/offset': '3pt',
+        }
+
+    @classmethod
     def allowedParentTypes(klass):
         from . import graph, grid, nonorthgraph
         return (graph.Graph, grid.Grid, nonorthgraph.NonOrthGraph)
@@ -129,6 +187,73 @@ class ColorBar(axis.Axis):
 
         # override axis naming of x and y
         return widget.Widget.chooseName(self)
+
+    # mode for non-linear colorbar axes, or None
+    _cbscale = None
+
+    def isLinear(self):
+        return self._cbscale is None and axis.Axis.isLinear(self)
+
+    def _scaleFrac(self, vals):
+        """Fractional position along non-linear colorbar axis."""
+        mode, centre, linwidth = self._cbscale
+        return utils.applyScaling(
+            N.array(vals, dtype=N.float64), mode,
+            self.plottedrange[0], self.plottedrange[1],
+            centre=centre, linwidth=linwidth)
+
+    def _graphToPlotter(self, vals):
+        if self._cbscale is None:
+            return axis.Axis._graphToPlotter(self, vals)
+        fracs = self._scaleFrac(N.atleast_1d(vals))
+        return self.coordParr1 + fracs*(self.coordParr2-self.coordParr1)
+
+    def plotterToGraphCoords(self, bounds, vals):
+        if self._cbscale is None:
+            return axis.Axis.plotterToGraphCoords(self, bounds, vals)
+        self.updateAxisLocation(bounds)
+        frac = (
+            (N.asarray(vals, dtype=N.float64) - self.coordParr1) /
+            (self.coordParr2 - self.coordParr1) )
+        # invert scaling numerically
+        grid = N.linspace(self.plottedrange[0], self.plottedrange[1], 4001)
+        gfrac = self._scaleFrac(grid)
+        order = N.argsort(gfrac)
+        return N.interp(frac, gfrac[order], grid[order])
+
+    def computeTicks(self, allowauto=True):
+        if self._cbscale is None:
+            return axis.Axis.computeTicks(self, allowauto=allowauto)
+
+        # no extension of the range for non-linear scales
+        axis.Axis.computeTicks(self, allowauto=False)
+        s = self.settings
+        mode, centre, linwidth = self._cbscale
+        lo, hi = min(self.plottedrange), max(self.plottedrange)
+
+        if mode in ('symlog', 'asinh'):
+            major, minor = symlogTicks(lo, hi, linwidth)
+        else:
+            # diverging: linear ticks either side of centre
+            c = min(max(centre, lo), hi)
+            major, minor = [], []
+            for a, b in ((lo, c), (c, hi)):
+                if b <= a:
+                    continue
+                t = axisticks.AxisTicks(
+                    a, b, max(s.MajorTicks.number//2, 2),
+                    s.MinorTicks.number//2)
+                t.getTicks()
+                major.append(t.tickvals[(t.tickvals >= a) & (t.tickvals <= b)])
+                minor.append(t.minorticks[
+                    (t.minorticks >= a) & (t.minorticks <= b)])
+            major = N.unique(N.concatenate(major + [[c]]))
+            minor = N.unique(N.concatenate(minor)) if minor else N.array([])
+
+        if len(s.MajorTicks.manualTicks) == 0:
+            self.majortickscalc = N.array(major)
+        if len(s.MinorTicks.manualTicks) == 0:
+            self.minortickscalc = N.array(minor)
 
     def _axisDraw(self, posn, parentposn, outerbounds, painter, phelper):
         """Do actual drawing."""
@@ -216,9 +341,22 @@ class ColorBar(axis.Axis):
 
             cmap = self.document.evaluate.getColormap(cmapname, invert)
 
+            # use non-linear axis for these scalings
+            if axisscale in _nonlinear_scalings:
+                self._cbscale = (
+                    axisscale, extras.get('centre', 0.),
+                    extras.get('linwidth', 1.))
+            else:
+                self._cbscale = None
+
             if extras.get('bands'):
                 # discrete bands are drawn below
                 img = None
+            elif self._cbscale is not None:
+                # colors are linear in position along the non-linear axis
+                img = utils.makeColorbarImage(
+                    0., 1., 'linear', cmap, trans, direction=s.direction,
+                    barsize=256)
             else:
                 img = utils.makeColorbarImage(
                     minval, maxval, axisscale, cmap, trans,
@@ -229,6 +367,7 @@ class ColorBar(axis.Axis):
             # couldn't find widget
             minval, maxval, axisscale = 0., 1., 'linear'
             img = None
+            self._cbscale = None
 
         s.get('log').setSilent(axisscale == 'log')
         self.setAutoRange([minval, maxval])

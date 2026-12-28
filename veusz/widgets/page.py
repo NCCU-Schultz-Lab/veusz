@@ -356,10 +356,17 @@ class Page(widget.Widget):
             # w and h are non integer
             w = self.settings.get('width').convert(painter)
             h = self.settings.get('height').convert(painter)
-            if not s.Background.hide:
-                path = qt.QPainterPath()
-                path.addRect(qt.QRectF(0, 0, w, h))
-                utils.brushExtFillPath(painter, s.Background, path)
+            if not painthelper.transparentbg:
+                # document-wide background color
+                docbg = self.document.basewidget.settings.pageBackground
+                if docbg.strip().lower() not in ('transparent', ''):
+                    col = painter.docColor(docbg)
+                    if col.isValid() and col.alpha() > 0:
+                        painter.fillRect(qt.QRectF(0, 0, w, h), col)
+                if not s.Background.hide:
+                    path = qt.QPainterPath()
+                    path.addRect(qt.QRectF(0, 0, w, h))
+                    utils.brushExtFillPath(painter, s.Background, path)
 
         painthelper.setControlGraph(self, [
                 controlgraph.ControlMarginBox(

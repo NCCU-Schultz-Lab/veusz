@@ -136,6 +136,21 @@ class ExportDialog(VeuszDialog):
             self.slotExportBackgroundClicked)
         self.updateExportBackground(setdb['export_background'])
 
+        # option to export without page or graph backgrounds
+        self.exportTransparent = qt.QCheckBox(
+            _('Transparent background (no page or graph fills)'))
+        self.exportTransparent.setToolTip(_(
+            'Do not draw the page or graph backgrounds, and use a '
+            'transparent background for PNG, TIFF, WebP, SVG and PDF '
+            'files'))
+        self.exportTransparent.setChecked(
+            setdb.get('export_transparent', False))
+        lay = self.exportBackgroundButton.parentWidget().layout()
+        if isinstance(lay, qt.QGridLayout):
+            lay.addWidget(self.exportTransparent, lay.rowCount(), 0, 1, 2)
+        elif lay is not None:
+            lay.addWidget(self.exportTransparent)
+
         # set correct format
         self.fmtradios[ext].click()
 
@@ -384,6 +399,7 @@ class ExportDialog(VeuszDialog):
         setdb['export_quality'] = self.exportQuality.value()
         setdb['export_color'] = self.exportColor.currentIndex() == 0
         setdb['export_background'] = self.exportBackgroundButton.iconcolor
+        setdb['export_transparent'] = self.exportTransparent.isChecked()
         setdb['export_SVG_text_as_text'] = self.exportSVGTextAsText.isChecked()
 
         # update dpi if possible
@@ -410,6 +426,7 @@ class ExportDialog(VeuszDialog):
             backcolor=setdb['export_background'],
             svgtextastext=setdb['export_SVG_text_as_text'],
             svgdpi=setdb['export_DPI_SVG'],
+            transparent=setdb['export_transparent'],
         )
 
         def _overwriteQuestion(filename):

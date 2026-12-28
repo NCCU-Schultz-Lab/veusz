@@ -40,6 +40,7 @@ defaultValues = {
     'export_antialias': True,
     'export_quality': 85,
     'export_background': '#ffffff00',
+    'export_transparent': False,
     'export_SVG_text_as_text': False,
 
     # plot options
