@@ -113,6 +113,11 @@ class PaintHelper:
 
     """
 
+    # if True, page and graph backgrounds are not filled
+    # (used for exporting with a transparent background)
+    transparentbg = False
+
+
     def __init__(self, document, pagesize,
                  scaling=1, devicepixelratio=1, dpi=(100, 100),
                  directpaint=None):

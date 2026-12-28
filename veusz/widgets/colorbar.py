@@ -31,6 +31,47 @@ from ..helpers import qtloops
 
 from . import widget
 from . import axis
+from . import axisticks
+
+# colorbar scalings shown with a non-linear axis
+_nonlinear_scalings = ('diverging', 'symlog', 'asinh')
+
+def symlogTicks(lo, hi, linwidth, maxmajor=9):
+    """Return major and minor ticks for a symlog/asinh axis from lo to hi.
+
+    Ticks are placed at zero and at powers of ten (positive and
+    negative) above the linear width."""
+
+    lo, hi = min(lo, hi), max(lo, hi)
+    amax = max(abs(lo), abs(hi))
+    if amax == 0 or not N.isfinite(amax):
+        return N.array([lo, hi]), N.array([])
+    lw = abs(linwidth) if linwidth else 1.
+    kmax = int(N.floor(N.log10(amax)))
+    # first decade above the linear region, so labels don't crowd zero
+    kmin = int(N.floor(N.log10(lw))) + 1
+    kmin = min(kmin, kmax)
+
+    decades = N.arange(kmin, kmax+1)
+    # thin out decades if there are too many
+    step = 1
+    while 2*len(decades[::step])+1 > maxmajor and step < len(decades):
+        step += 1
+    decades = decades[::-1][::step][::-1]
+
+    pos = 10.**decades
+    major = N.concatenate((-pos[::-1], [0.], pos))
+    minor = []
+    if step == 1:
+        for d in N.arange(kmin, kmax+1):
+            for m in range(2, 10):
+                minor += [m*10.**d, -m*10.**d]
+    minor = N.array(minor)
+
+    eps = (hi-lo)*1e-9
+    major = major[(major >= lo-eps) & (major <= hi+eps)]
+    minor = minor[(minor >= lo-eps) & (minor <= hi+eps)]
+    return major, minor
 
 def _(text, disambiguation=None, context='ColorBar'):
     """Translate text."""
@@ -55,7 +96,7 @@ class ColorBar(axis.Axis):
         s.add( setting.WidgetChoice(
             'widgetName', '',
             descr=_('Corresponding widget'),
-            widgettypes=('image', 'xy', 'nonorthpoint'),
+            widgettypes=('image', 'xy', 'nonorthpoint', 'contour'),
             usertext = _('Widget')), 0 )
 
         s.get('log').readonly = True
@@ -97,12 +138,39 @@ class ColorBar(axis.Axis):
             usertext=_('Vert manual'),
             formatting=True) )
 
+        s.add( setting.Choice(
+            'extendArrows',
+            ('none', 'auto', 'min', 'max', 'both'),
+            'none',
+            descr = _('Show triangles at the ends of the colorbar for values '
+                      'outside the range. auto shows them where the data '
+                      'go outside the range or out-of-range colors are set'),
+            usertext=_('End arrows'),
+            formatting=True) )
+
         s.add( setting.Line(
             'Border', descr = _('Colorbar border line'),
             usertext=_('Border')),
             pixmap='settings_border')
 
         s.add( setting.SettingBackwardCompat('image', 'widgetName', None) )
+
+    @classmethod
+    def newWidgetDefaults(klass):
+        """Settings for colorbars created in the user interface: vertical,
+        beside the right of the graph, with text offset from the bar.
+
+        (Scripts and saved documents keep the original defaults.)"""
+        return {
+            'direction': 'vertical',
+            'horzPosn': 'manual',
+            'horzManual': 1.03,
+            'vertPosn': 'centre',
+            'otherPosition': 1.,
+            'autoRange': 'exact',
+            'TickLabels/offset': '3pt',
+            'Label/offset': '3pt',
+        }
 
     @classmethod
     def allowedParentTypes(klass):
@@ -119,6 +187,73 @@ class ColorBar(axis.Axis):
 
         # override axis naming of x and y
         return widget.Widget.chooseName(self)
+
+    # mode for non-linear colorbar axes, or None
+    _cbscale = None
+
+    def isLinear(self):
+        return self._cbscale is None and axis.Axis.isLinear(self)
+
+    def _scaleFrac(self, vals):
+        """Fractional position along non-linear colorbar axis."""
+        mode, centre, linwidth = self._cbscale
+        return utils.applyScaling(
+            N.array(vals, dtype=N.float64), mode,
+            self.plottedrange[0], self.plottedrange[1],
+            centre=centre, linwidth=linwidth)
+
+    def _graphToPlotter(self, vals):
+        if self._cbscale is None:
+            return axis.Axis._graphToPlotter(self, vals)
+        fracs = self._scaleFrac(N.atleast_1d(vals))
+        return self.coordParr1 + fracs*(self.coordParr2-self.coordParr1)
+
+    def plotterToGraphCoords(self, bounds, vals):
+        if self._cbscale is None:
+            return axis.Axis.plotterToGraphCoords(self, bounds, vals)
+        self.updateAxisLocation(bounds)
+        frac = (
+            (N.asarray(vals, dtype=N.float64) - self.coordParr1) /
+            (self.coordParr2 - self.coordParr1) )
+        # invert scaling numerically
+        grid = N.linspace(self.plottedrange[0], self.plottedrange[1], 4001)
+        gfrac = self._scaleFrac(grid)
+        order = N.argsort(gfrac)
+        return N.interp(frac, gfrac[order], grid[order])
+
+    def computeTicks(self, allowauto=True):
+        if self._cbscale is None:
+            return axis.Axis.computeTicks(self, allowauto=allowauto)
+
+        # no extension of the range for non-linear scales
+        axis.Axis.computeTicks(self, allowauto=False)
+        s = self.settings
+        mode, centre, linwidth = self._cbscale
+        lo, hi = min(self.plottedrange), max(self.plottedrange)
+
+        if mode in ('symlog', 'asinh'):
+            major, minor = symlogTicks(lo, hi, linwidth)
+        else:
+            # diverging: linear ticks either side of centre
+            c = min(max(centre, lo), hi)
+            major, minor = [], []
+            for a, b in ((lo, c), (c, hi)):
+                if b <= a:
+                    continue
+                t = axisticks.AxisTicks(
+                    a, b, max(s.MajorTicks.number//2, 2),
+                    s.MinorTicks.number//2)
+                t.getTicks()
+                major.append(t.tickvals[(t.tickvals >= a) & (t.tickvals <= b)])
+                minor.append(t.minorticks[
+                    (t.minorticks >= a) & (t.minorticks <= b)])
+            major = N.unique(N.concatenate(major + [[c]]))
+            minor = N.unique(N.concatenate(minor)) if minor else N.array([])
+
+        if len(s.MajorTicks.manualTicks) == 0:
+            self.majortickscalc = N.array(major)
+        if len(s.MinorTicks.manualTicks) == 0:
+            self.minortickscalc = N.array(minor)
 
     def _axisDraw(self, posn, parentposn, outerbounds, painter, phelper):
         """Do actual drawing."""
@@ -196,19 +331,43 @@ class ColorBar(axis.Axis):
         self.updateAxisLocation(bounds)
 
         # update image if necessary with new settings
+        extras = {}
+        cmap = None
         if imgwidget is not None:
             minval, maxval, axisscale, cmapname, trans, invert = \
                 imgwidget.getColorbarParameters()
+            if hasattr(imgwidget, 'getColorbarExtras'):
+                extras = imgwidget.getColorbarExtras(painter)
 
             cmap = self.document.evaluate.getColormap(cmapname, invert)
 
-            img = utils.makeColorbarImage(
-                minval, maxval, axisscale, cmap, trans,
-                direction=s.direction)
+            # use non-linear axis for these scalings
+            if axisscale in _nonlinear_scalings:
+                self._cbscale = (
+                    axisscale, extras.get('centre', 0.),
+                    extras.get('linwidth', 1.))
+            else:
+                self._cbscale = None
+
+            if extras.get('bands'):
+                # discrete bands are drawn below
+                img = None
+            elif self._cbscale is not None:
+                # colors are linear in position along the non-linear axis
+                img = utils.makeColorbarImage(
+                    0., 1., 'linear', cmap, trans, direction=s.direction,
+                    barsize=256)
+            else:
+                img = utils.makeColorbarImage(
+                    minval, maxval, axisscale, cmap, trans,
+                    direction=s.direction,
+                    centre=extras.get('centre', 0.),
+                    linwidth=extras.get('linwidth', 1.))
         else:
             # couldn't find widget
             minval, maxval, axisscale = 0., 1., 'linear'
             img = None
+            self._cbscale = None
 
         s.get('log').setSilent(axisscale == 'log')
         self.setAutoRange([minval, maxval])
@@ -217,6 +376,30 @@ class ColorBar(axis.Axis):
         # now draw image on axis...
         minpix, maxpix = self.graphToPlotterCoords(
             bounds, N.array([minval, maxval]) )
+
+        # make space for any arrows at the ends
+        arrows = self._arrowEnds(extras) if imgwidget is not None else ()
+        if arrows:
+            thick = (bounds[3]-bounds[1]) if horz else (bounds[2]-bounds[0])
+            arrowlen = abs(thick)
+            for end in arrows:
+                pix = minpix if end == 'min' else maxpix
+                other = maxpix if end == 'min' else minpix
+                if horz:
+                    if pix <= other:
+                        bounds[0] += arrowlen
+                    else:
+                        bounds[2] -= arrowlen
+                else:
+                    if pix >= other:
+                        bounds[3] -= arrowlen
+                    else:
+                        bounds[1] += arrowlen
+            phelper.states[(self,0)].bounds = bounds
+            self.updateAxisLocation(bounds)
+            self.computePlottedRange(force=True)
+            minpix, maxpix = self.graphToPlotterCoords(
+                bounds, N.array([minval, maxval]) )
 
         routside = qt.QRectF(
             bounds[0], bounds[1],
@@ -240,6 +423,28 @@ class ColorBar(axis.Axis):
             #qtloops.plotImageAsRects(painter, r, img)
             painter.restore()
 
+        # draw discrete bands, e.g. for contour fills
+        if extras.get('bands'):
+            painter.save()
+            painter.setClipRect(routside)
+            painter.setPen(qt.QPen(qt.Qt.PenStyle.NoPen))
+            for lo, hi, col in extras['bands']:
+                p1, p2 = self.graphToPlotterCoords(bounds, N.array([lo, hi]))
+                if horz:
+                    rect = qt.QRectF(
+                        qt.QPointF(p1, bounds[1]), qt.QPointF(p2, bounds[3]))
+                else:
+                    rect = qt.QRectF(
+                        qt.QPointF(bounds[0], p1), qt.QPointF(bounds[2], p2))
+                painter.fillRect(rect.normalized(), col)
+            painter.restore()
+
+        # draw end arrows
+        for end in arrows:
+            self._drawArrow(
+                painter, bounds, horz, end, minpix, maxpix, extras, cmap,
+                s.get('Border'))
+
         # if there's a border
         if not s.Border.hide:
             painter.setPen( s.get('Border').makeQPen(painter) )
@@ -249,6 +454,72 @@ class ColorBar(axis.Axis):
         # actually draw axis
         axis.Axis._axisDraw(
             self, bounds, parentposn, None, painter, phelper)
+
+    def _arrowEnds(self, extras):
+        """Which ends of colorbar should have arrows."""
+        mode = self.settings.extendArrows
+        if mode == 'none':
+            return ()
+        elif mode == 'min':
+            return ('min',)
+        elif mode == 'max':
+            return ('max',)
+        elif mode == 'both':
+            return ('min', 'max')
+        # auto
+        out = []
+        if extras.get('clippedlow') or extras.get('under') is not None:
+            out.append('min')
+        if extras.get('clippedhigh') or extras.get('over') is not None:
+            out.append('max')
+        return tuple(out)
+
+    def _drawArrow(self, painter, bounds, horz, end, minpix, maxpix,
+                   extras, cmap, borderset):
+        """Draw triangle at end of colorbar."""
+
+        col = extras.get('under' if end == 'min' else 'over')
+        if col is None:
+            if extras.get('bands'):
+                bands = extras['bands']
+                col = bands[0][2] if end == 'min' else bands[-1][2]
+            elif cmap is not None:
+                col = utils.colormapColors(
+                    cmap, [0. if end == 'min' else 1.])[0]
+            else:
+                col = qt.QColor('grey')
+
+        # place arrow at the edge of the bar on the side of this end
+        pix = minpix if end == 'min' else maxpix
+        other = maxpix if end == 'min' else minpix
+        sign = -1 if pix < other else 1
+        if horz:
+            pix = bounds[0] if sign < 0 else bounds[2]
+        else:
+            pix = bounds[1] if sign < 0 else bounds[3]
+
+        if horz:
+            thick = bounds[3]-bounds[1]
+            tip = pix + sign*abs(thick)
+            mid = 0.5*(bounds[1]+bounds[3])
+            pts = [qt.QPointF(pix, bounds[1]), qt.QPointF(tip, mid),
+                   qt.QPointF(pix, bounds[3])]
+        else:
+            thick = bounds[2]-bounds[0]
+            tip = pix + sign*abs(thick)
+            mid = 0.5*(bounds[0]+bounds[2])
+            pts = [qt.QPointF(bounds[0], pix), qt.QPointF(mid, tip),
+                   qt.QPointF(bounds[2], pix)]
+
+        poly = qt.QPolygonF(pts)
+        painter.save()
+        painter.setBrush(qt.QBrush(col))
+        if borderset.hide:
+            painter.setPen(qt.QPen(qt.Qt.PenStyle.NoPen))
+        else:
+            painter.setPen(borderset.makeQPen(painter))
+        painter.drawPolygon(poly)
+        painter.restore()
 
 # allow the factory to instantiate a colorbar
 document.thefactory.register(ColorBar)

@@ -155,6 +155,12 @@ class Widget:
         '''Add default sub widgets to widget, if any'''
         pass
 
+    @classmethod
+    def newWidgetDefaults(klass):
+        '''Return dict of setting paths and values to apply to widgets of
+        this type when created by the user interface.'''
+        return {}
+
     def addAction(self, action):
         """Assign name to operation.
         action is action class above

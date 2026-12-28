@@ -223,7 +223,7 @@ class Graph(widget.Widget):
             path.addRect(qt.QRectF(
                 qt.QPointF(bounds[0], bounds[1]),
                 qt.QPointF(bounds[2], bounds[3]) ))
-            utils.brushExtFillPath(
+            utils.brushExtFillBackground(
                 painter, s.Background, path,
                 stroke=s.Border.makeQPenWHide(painter))
 

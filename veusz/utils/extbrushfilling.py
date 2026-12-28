@@ -181,6 +181,17 @@ _fillcnvt = {
     '6% dense': qt.Qt.BrushStyle.Dense7Pattern
 }
 
+def brushExtFillBackground(painter, extbrush, path, stroke=None):
+    """Fill a widget background, unless painting with a transparent
+    background (e.g. a transparent export), when only the outline is
+    stroked."""
+    helper = getattr(painter, 'helper', None)
+    if getattr(helper, 'transparentbg', False):
+        if stroke is not None:
+            painter.strokePath(path, stroke)
+        return
+    brushExtFillPath(painter, extbrush, path, stroke=stroke)
+
 def brushExtFillPath(painter, extbrush, path, ignorehide=False,
                      stroke=None, dataindex=0):
     """Use an BrushExtended settings object to fill a path on painter.

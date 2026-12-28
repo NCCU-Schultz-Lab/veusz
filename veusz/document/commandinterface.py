@@ -777,7 +777,8 @@ class CommandInterface(qt.QObject):
 
     def Export(self, filename, color=True, page=[0], dpi=100,
                antialias=True, quality=85, backcolor='#ffffff00',
-               pdfdpi=150, svgdpi=96, svgtextastext=False):
+               pdfdpi=150, svgdpi=96, svgtextastext=False,
+               transparent=False):
         """Export plot to filename.
 
         color is True or False if color is requested in output file
@@ -790,6 +791,8 @@ class CommandInterface(qt.QObject):
         pdfdpi is the dpi to use when exporting eps or pdf files
         svgdpi is the dpi to use when exporting svg files
         svgtextastext: write text in SVG as text, rather than curves
+        transparent: if True, do not draw page or graph backgrounds and
+         use a transparent background (png, tiff, webp, svg, pdf)
         """
 
         # compatibility where page was a single number
@@ -807,7 +810,8 @@ class CommandInterface(qt.QObject):
             backcolor=backcolor,
             pdfdpi=pdfdpi,
             svgdpi=svgdpi,
-            svgtextastext=svgtextastext
+            svgtextastext=svgtextastext,
+            transparent=transparent,
         )
         e.add(filename, pages)
         e.finish()

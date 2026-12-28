@@ -52,6 +52,49 @@ def finitePoly(poly):
         out.append( line[validrows] )
     return out
 
+def niceLevels(minval, maxval, numlevels):
+    """Return contour levels at rounded values spanning minval to
+    maxval, with approximately numlevels levels."""
+
+    lo, hi = min(minval, maxval), max(minval, maxval)
+    if not (N.isfinite(lo) and N.isfinite(hi)) or lo == hi:
+        return N.array([lo])
+    raw = (hi-lo) / max(numlevels-1, 1)
+    mag = 10.**math.floor(math.log10(raw))
+    step = mag*10
+    for m in (1., 2., 2.5, 5., 10.):
+        if m*mag >= raw*(1-1e-9):
+            step = m*mag
+            break
+    i0 = math.ceil(lo/step - 1e-9)
+    i1 = math.floor(hi/step + 1e-9)
+    levels = N.arange(i0, i1+1) * step
+    # avoid values like 0.30000000000000004
+    levels = N.round(levels / mag, 6) * mag
+    if minval > maxval:
+        levels = levels[::-1]
+    return levels
+
+def stepLevels(minval, maxval, step, maxnum=1000):
+    """Return contour levels at multiples of step between minval and
+    maxval."""
+
+    lo, hi = min(minval, maxval), max(minval, maxval)
+    step = abs(step)
+    if step == 0 or not N.isfinite(step) or not (
+            N.isfinite(lo) and N.isfinite(hi)):
+        return N.array([lo, hi])
+    i0 = math.ceil(lo/step - 1e-9)
+    i1 = math.floor(hi/step + 1e-9)
+    if i1-i0+1 > maxnum:
+        # too many levels: only use the first maxnum
+        i1 = i0 + maxnum - 1
+    levels = N.arange(i0, i1+1) * step
+    levels = N.round(levels / step, 9) * step
+    if minval > maxval:
+        levels = levels[::-1]
+    return levels
+
 class ContourLineLabeller(LineLabeller):
     def __init__(self, clip, rot, painter, font, doc):
         LineLabeller.__init__(self, clip, rot)
@@ -99,6 +142,35 @@ class ContourFills(setting.Settings):
             descr=_('Hide fills'),
             usertext=_('Hide'),
             formatting=True) )
+        self.add( setting.Bool(
+            'useColorMap', False,
+            descr=_('Color fills using the colormap instead of the fill '
+                    'styles'),
+            usertext=_('Use colormap'),
+            formatting=True) )
+        self.add( setting.Colormap(
+            'colorMap', 'viridis',
+            descr=_('Colormap for fills'),
+            usertext=_('Colormap'),
+            formatting=True) )
+        self.add( setting.Bool(
+            'colorInvert', False,
+            descr=_('Invert colormap'),
+            usertext=_('Invert colormap'),
+            formatting=True) )
+        self.add( setting.Int(
+            'transparency', 0,
+            minval=0, maxval=100,
+            descr=_('Transparency percentage of colormap fills'),
+            usertext=_('Transparency'),
+            formatting=True) )
+        self.add( setting.Choice(
+            'extend', ('none', 'below', 'above', 'both'),
+            'none',
+            descr=_('Also fill regions below the lowest level and/or above '
+                    'the highest level. These take the first and/or last '
+                    'fill style or colormap color'),
+            usertext=_('Extend fills')) )
 
 class ContourLines(setting.Settings):
     """Settings for contour lines."""
@@ -114,6 +186,33 @@ class ContourLines(setting.Settings):
             'hide', False,
             descr=_('Hide lines'),
             usertext=_('Hide'),
+            formatting=True) )
+        self.add( setting.Bool(
+            'useColorMap', False,
+            descr=_('Color lines using the colormap instead of the line '
+                    'style colors'),
+            usertext=_('Use colormap'),
+            formatting=True) )
+        self.add( setting.Colormap(
+            'colorMap', 'viridis',
+            descr=_('Colormap for lines'),
+            usertext=_('Colormap'),
+            formatting=True) )
+        self.add( setting.Bool(
+            'colorInvert', False,
+            descr=_('Invert colormap'),
+            usertext=_('Invert colormap'),
+            formatting=True) )
+        self.add( setting.Bool(
+            'negativeDifferent', False,
+            descr=_('Draw contours at negative levels with a different '
+                    'line style'),
+            usertext=_('Style negative'),
+            formatting=True) )
+        self.add( setting.LineStyle(
+            'negativeStyle', 'dashed',
+            descr=_('Line style for negative contour levels'),
+            usertext=_('Negative style'),
             formatting=True) )
 
 class SubContourLines(setting.Settings):
@@ -179,6 +278,7 @@ class Contour(plotters.GenericPlotter):
         self._cachedcontours = None
         self._cachedpolygons = None
         self._cachedsubcontours = None
+        self._cachedsublevels = None
 
     @classmethod
     def addSettings(klass, s):
@@ -205,27 +305,33 @@ class Contour(plotters.GenericPlotter):
             usertext=_('Number levels')), 3 )
         s.add( setting.Choice(
             'scaling',
-            ['linear', 'sqrt', 'log', 'squared', 'manual'],
+            ['linear', 'sqrt', 'log', 'squared', 'nice', 'step', 'manual'],
             'linear',
-            descr=_('Scaling between contour levels'),
+            descr=_('Scaling between contour levels. nice gives about '
+                    'the number of levels at rounded values, step gives '
+                    'levels at multiples of the step size'),
             usertext=_('Scaling')), 4 )
+        s.add( setting.Float(
+            'levelStep', 1.,
+            descr=_('Spacing between levels for step scaling'),
+            usertext=_('Level step')), 5 )
         s.add( setting.FloatList(
             'manualLevels',
             [],
             descr=_('Levels to use for manual scaling'),
-            usertext=_('Manual levels')), 5 )
+            usertext=_('Manual levels')), 6 )
 
         s.add( setting.Bool(
             'keyLevels',
             False,
             descr=_('Show levels in key'),
-            usertext=_('Levels in key')), 6 )
+            usertext=_('Levels in key')), 7 )
 
         s.add( setting.FloatList(
             'levelsOut',
             [],
             descr=_('Levels used in the plot'),
-            usertext=_('Output levels')), 7, readonly=True )
+            usertext=_('Output levels')), 8, readonly=True )
 
         s.add( ContourLabel(
             'ContourLabels',
@@ -266,6 +372,9 @@ class Contour(plotters.GenericPlotter):
         if s.scaling == 'manual':
             out.append('manual levels (%s)' %  (
                 ', '.join([str(i) for i in s.manualLevels])))
+        elif s.scaling == 'step':
+            out.append('levels every %g (%s to %s)' % (
+                s.levelStep, s.min, s.max))
         else:
             out.append('%(numLevels)i %(scaling)s levels (%(min)s to %(max)s)' % s)
         return ', '.join(out)
@@ -318,7 +427,17 @@ class Contour(plotters.GenericPlotter):
                 delta = N.sqrt(maxval - minval) / (numlevels-1)
                 levels = minval + (N.arange(numlevels)*delta)**2
             elif scaling == 'log':
-                if minval == 0.:
+                if minval < 0. or (minval == 0. and maxval <= 1.):
+                    # use smallest positive value
+                    with N.errstate(invalid='ignore'):
+                        pos = data.data[data.data > 0]
+                    if len(pos) > 0:
+                        minval = float(N.nanmin(pos))
+                    elif maxval > 0:
+                        minval = maxval*1e-3
+                    else:
+                        minval, maxval = 1., 10.
+                elif minval == 0.:
                     minval = 1.
                 if minval == maxval:
                     maxval = minval + 1
@@ -327,6 +446,10 @@ class Contour(plotters.GenericPlotter):
             elif scaling == 'squared':
                 delta = (maxval - minval)**2 / (numlevels-1)
                 levels = minval + N.sqrt(N.arange(numlevels)*delta)
+            elif scaling == 'nice':
+                levels = niceLevels(minval, maxval, numlevels)
+            elif scaling == 'step':
+                levels = stepLevels(minval, maxval, s.levelStep)
             else:
                 # manual
                 levels = N.array(s.manualLevels)
@@ -362,7 +485,8 @@ class Contour(plotters.GenericPlotter):
         elif scaling == 'squared':
             delta = (maxval-minval)**2 / numcont
             slev = minval + N.sqrt(indices*delta)
-        elif scaling == 'manual':
+        else:
+            # manual, nice or step
             drange = N.arange(1, num)
             out = [[]]
             for conmin, conmax in zip(levels[:-1], levels[1:]):
@@ -419,8 +543,14 @@ class Contour(plotters.GenericPlotter):
 
     def drawKeySymbol(self, number, painter, x, y, width, height):
         """Draw key for contour level."""
-        painter.setPen(
-            self.settings.Lines.get('lines').makePen(painter, number))
+        s = self.settings
+        levels = s.levelsOut
+        colors = None
+        if s.Lines.useColorMap and len(levels) > 0:
+            colors = self._lineColors(len(levels))
+        lval = levels[number] if number < len(levels) else None
+        painter.setPen(self._makeLinePen(
+            painter, s.Lines.get('lines'), number, lval, colors))
         painter.drawLine(
             qt.QPointF(x, y+height/2), qt.QPointF(x+width, y+height/2))
 
@@ -441,9 +571,10 @@ class Contour(plotters.GenericPlotter):
 
         hashval = hash(bytes(data.data))
         contsettings = (
-            s.min, s.max, s.numLevels, s.scaling,
+            s.min, s.max, s.numLevels, s.scaling, s.levelStep,
             s.SubLines.numLevels,
-            len(s.Fills.fills) == 0 or s.Fills.hide,
+            not self._fillsEnabled(),
+            s.Fills.extend,
             len(s.SubLines.lines) == 0 or s.SubLines.hide,
             tuple(s.manualLevels),
             hashval
@@ -454,6 +585,71 @@ class Contour(plotters.GenericPlotter):
             self.contsettings = contsettings
 
         return True
+
+    def _fillsEnabled(self):
+        """Are fills plotted?"""
+        f = self.settings.Fills
+        return not f.hide and (len(f.fills) != 0 or f.useColorMap)
+
+    def _fillColors(self, num):
+        """Return list of QColors for num fill bands from colormap."""
+        f = self.settings.Fills
+        cmap = self.document.evaluate.getColormap(f.colorMap, f.colorInvert)
+        if num == 1:
+            fracs = [0.5]
+        else:
+            fracs = N.arange(num) / (num-1.)
+        return utils.colormapColors(cmap, fracs, f.transparency)
+
+    def _lineColors(self, num):
+        """Return list of QColors for num contour lines from colormap."""
+        l = self.settings.Lines
+        cmap = self.document.evaluate.getColormap(l.colorMap, l.colorInvert)
+        if num == 1:
+            fracs = [0.5]
+        else:
+            fracs = N.arange(num) / (num-1.)
+        return utils.colormapColors(cmap, fracs)
+
+    def getColorbarParameters(self):
+        """Return parameters for colorbar."""
+        s = self.settings
+        self.checkContoursUpToDate()
+        levels = s.levelsOut
+        if len(levels) == 0:
+            minval, maxval = 0., 1.
+        else:
+            minval, maxval = levels[0], levels[-1]
+            if minval == maxval:
+                maxval = minval + 1
+        scaling = 'log' if s.scaling == 'log' else 'linear'
+        if s.Fills.useColorMap or not s.Lines.useColorMap:
+            cmap, inv = s.Fills.colorMap, s.Fills.colorInvert
+        else:
+            cmap, inv = s.Lines.colorMap, s.Lines.colorInvert
+        return (minval, maxval, scaling, cmap, 0, inv)
+
+    def getColorbarExtras(self, painter):
+        """Extra colorbar information: colors of bands between levels."""
+        s = self.settings
+        levels = list(s.levelsOut)
+        out = {}
+        if s.Fills.useColorMap and not s.Fills.hide and len(levels) > 1:
+            ext = s.Fills.extend
+            below = ext in ('below', 'both')
+            above = ext in ('above', 'both')
+            nbands = len(levels) - 1 + below + above
+            cols = self._fillColors(nbands)
+            if below:
+                out['under'] = cols.pop(0)
+                out['clippedlow'] = True
+            if above:
+                out['over'] = cols.pop(-1)
+                out['clippedhigh'] = True
+            out['bands'] = [
+                (levels[i], levels[i+1], cols[i])
+                for i in range(len(levels)-1)]
+        return out
 
     def dataDraw(self, painter, axes, posn, cliprect):
         """Draw the contours."""
@@ -505,21 +701,55 @@ class Contour(plotters.GenericPlotter):
                     self._cachedcontours.append( finitePoly(linelist) )
 
             # trace the polygons between the contours
-            if len(s.Fills.fills) != 0 and len(levels) > 1 and not s.Fills.hide:
-                self._cachedpolygons = []
-                for level1, level2 in zip(levels[:-1], levels[1:]):
-                    linelist = c.trace(level1, level2)
-                    self._cachedpolygons.append( finitePoly(linelist) )
+            if self._fillsEnabled() and len(levels) > 0:
+                bands = list(zip(levels[:-1], levels[1:]))
+
+                # optionally fill outside the range of levels
+                ext = s.Fills.extend
+                if ext != 'none':
+                    with N.errstate(invalid='ignore'):
+                        dmin = N.nanmin(data.data)
+                        dmax = N.nanmax(data.data)
+                    span = abs(levels[-1]-levels[0]) + 1.
+                    if ext in ('below', 'both'):
+                        low = min(dmin, levels[0]) - span
+                        bands.insert(0, (low, levels[0]))
+                    if ext in ('above', 'both'):
+                        high = max(dmax, levels[-1]) + span
+                        bands.append((levels[-1], high))
+
+                if bands:
+                    self._cachedpolygons = []
+                    for level1, level2 in bands:
+                        linelist = c.trace(level1, level2)
+                        self._cachedpolygons.append( finitePoly(linelist) )
 
             # trace sub-levels
+            self._cachedsublevels = sublevels
             if len(sublevels) > 0:
                 self._cachedsubcontours = []
                 for level in sublevels:
                     linelist = c.trace(level)
                     self._cachedsubcontours.append( finitePoly(linelist) )
 
+    def _makeLinePen(self, painter, linestyles, num, levelval, colors):
+        """Make pen for contour number num at level levelval."""
+        pen = linestyles.makePen(painter, num)
+        if colors is not None and num < len(colors):
+            pen.setColor(colors[num])
+        lines = self.settings.Lines
+        if ( lines.negativeDifferent and levelval is not None and
+             levelval < 0 and pen.style() != qt.Qt.PenStyle.NoPen ):
+            style, dashpattern = setting.LineStyle._linecnvt[
+                lines.negativeStyle]
+            pen.setStyle(style)
+            if dashpattern:
+                pen.setDashPattern(dashpattern)
+        return pen
+
     def _plotContours(self, painter, posn, axes, linestyles,
-                      contours, showlabels, hidelines, clip):
+                      contours, showlabels, hidelines, clip,
+                      levelvals=None, colors=None):
         """Plot a set of contours.
         """
 
@@ -578,7 +808,12 @@ class Contour(plotters.GenericPlotter):
 
         for i in range(linelabeller.getNumPolySets()):
             polyset = linelabeller.getPolySet(i)
-            painter.setPen(linestyles.makePen(painter, levels[i]))
+            lnum = levels[i]
+            lval = None
+            if levelvals is not None and lnum < len(levelvals):
+                lval = levelvals[lnum]
+            painter.setPen(self._makeLinePen(
+                painter, linestyles, lnum, lval, colors))
             for poly in polyset:
                 painter.drawPolyline(poly)
 
@@ -587,10 +822,15 @@ class Contour(plotters.GenericPlotter):
     def plotContours(self, painter, posn, axes, clip):
         """Plot the traced contours on the painter."""
         s = self.settings
+        levels = s.levelsOut
+        colors = None
+        if s.Lines.useColorMap and len(levels) > 0:
+            colors = self._lineColors(len(levels))
         self._plotContours(
             painter, posn, axes, s.Lines.get('lines'),
             self._cachedcontours,
-            not s.ContourLabels.hide, s.Lines.hide, clip
+            not s.ContourLabels.hide, s.Lines.hide, clip,
+            levelvals=levels, colors=colors,
         )
 
     def plotSubContours(self, painter, posn, axes, clip):
@@ -599,7 +839,8 @@ class Contour(plotters.GenericPlotter):
         self._plotContours(
             painter, posn, axes, s.SubLines.get('lines'),
             self._cachedsubcontours,
-            False, s.SubLines.hide, clip
+            False, s.SubLines.hide, clip,
+            levelvals=self._cachedsublevels,
         )
 
     def plotContourFills(self, painter, posn, axes, clip):
@@ -610,6 +851,10 @@ class Contour(plotters.GenericPlotter):
         # don't draw if there are no cached polygons
         if self._cachedpolygons is None or s.Fills.hide:
             return
+
+        colors = None
+        if s.Fills.useColorMap:
+            colors = self._fillColors(len(self._cachedpolygons))
 
         # iterate over each level, and list of lines
         for num, polylist in enumerate(self._cachedpolygons):
@@ -629,8 +874,11 @@ class Contour(plotters.GenericPlotter):
                 path.addPolygon(clippedpoly)
 
             # fill polygons
-            brush = s.Fills.get('fills').returnBrushExtended(num)
-            utils.brushExtFillPath(painter, brush, path)
+            if colors is not None:
+                painter.fillPath(path, qt.QBrush(colors[num]))
+            else:
+                brush = s.Fills.get('fills').returnBrushExtended(num)
+                utils.brushExtFillPath(painter, brush, path)
 
 # allow the factory to instantiate a contour
 document.thefactory.register(Contour)

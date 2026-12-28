@@ -285,7 +285,7 @@ class Ternary(NonOrthGraph):
         path = qt.QPainterPath()
         path.addPolygon(p)
         path.closeSubpath()
-        utils.brushExtFillPath(
+        utils.brushExtFillBackground(
             painter, s.Background, path, stroke=s.Border.makeQPenWHide(painter))
 
         # work out origins and size

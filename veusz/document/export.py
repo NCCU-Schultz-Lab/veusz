@@ -99,8 +99,11 @@ class ExportBitmapRunnable(ExportRunnable):
 
         # create real output image
         size = self.phelpers[0].pagesize
-        backqcolor = self.aexport.backqcolor
-        if fmt == 'png':
+        backqcolor = qt.QColor(self.aexport.backqcolor)
+        if self.aexport.transparent:
+            backqcolor.setAlpha(0)
+        if fmt == 'png' or (
+                self.aexport.transparent and fmt in ('tiff', 'webp')):
             # transparent output
             image = qt.QImage(
                 int(size[0]), int(size[1]),
@@ -370,7 +373,8 @@ class AsyncExport(qt.QObject):
 
     def __init__(self, doc, color=True, bitmapdpi=100,
                  antialias=True, quality=85, backcolor='#ffffff00',
-                 pdfdpi=72, svgdpi=96, svgtextastext=False):
+                 pdfdpi=72, svgdpi=96, svgtextastext=False,
+                 transparent=False):
         """Initialise export class. Parameters are:
         doc: document to write
         color: use color or try to use monochrome
@@ -381,6 +385,8 @@ class AsyncExport(qt.QObject):
         pdfdpi: dpi for pdf and eps files
         svgdpi: dpi for svg files
         svgtextastext: write text in SVG as text, rather than curves
+        transparent: do not draw page or graph backgrounds, and use a
+          transparent background for bitmaps which support it
         """
 
         qt.QObject.__init__(self)
@@ -393,6 +399,7 @@ class AsyncExport(qt.QObject):
         self.pdfdpi = pdfdpi
         self.svgdpi = svgdpi
         self.svgtextastext = svgtextastext
+        self.transparent = transparent
 
         self.backqcolor = self.doc.evaluate.colors.get(self.backcolor)
 
@@ -475,6 +482,7 @@ class AsyncExport(qt.QObject):
         for page in pages:
             size = self.doc.pageSize(page, dpi=dpi, integer=False)
             phelper = painthelper.PaintHelper(self.doc, size, dpi=dpi)
+            phelper.transparentbg = self.transparent
             self.doc.paintTo(phelper, page)
             phelpers.append(phelper)
 

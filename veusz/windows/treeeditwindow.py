@@ -1185,10 +1185,19 @@ class TreeEditDock(qt.QDockWidget):
         if name in parent.childnames:
             name = None
 
+        # settings to use for widgets created in the user interface
+        defaults = {}
+        klass = document.thefactory.regwidgets.get(widgettype)
+        if klass is not None:
+            defaults = {
+                k.replace('/', '__'): v
+                for k, v in klass.newWidgetDefaults().items()}
+
         # make the new widget and update the document
         w = self.document.applyOperation(
             document.OperationWidgetAdd(
-                parent, widgettype, autoadd=autoadd, name=name) )
+                parent, widgettype, autoadd=autoadd, name=name,
+                **defaults) )
 
         # select the widget
         self.selectWidget(w)

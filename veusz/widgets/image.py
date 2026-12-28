@@ -135,6 +135,32 @@ def cropGridImageToBox(image, gridx, gridy, posn):
 
     return gridx, gridy, image
 
+class CellLabels(setting.Text):
+    """Settings for labelling cells with values."""
+
+    def __init__(self, name, **args):
+        setting.Text.__init__(self, name, **args)
+        self.add( setting.Str(
+            'format', '%.3Vg',
+            descr=_('Format of the cell labels'),
+            usertext=_('Format')) )
+        self.add( setting.Float(
+            'scale', 1.,
+            descr=_('A scale factor to apply to the values of the labels'),
+            usertext=_('Scale')) )
+        self.add( setting.Bool(
+            'autoContrast', True,
+            descr=_('Choose black or white text to contrast with the '
+                    'cell color, instead of the font color'),
+            usertext=_('Auto contrast')) )
+        self.get('hide').newDefault(True)
+
+def _specialColor(painter, setn):
+    """Return QColor for an over/under/nan color setting, or None if auto."""
+    if setn.val.strip().lower() == 'auto':
+        return None
+    return painter.docColor(setn.val)
+
 class Image(plotters.GenericPlotter):
     """A class which plots an image on a graph with a specified
     coordinate system."""
@@ -163,9 +189,13 @@ class Image(plotters.GenericPlotter):
             usertext=_('Max. value')), 2 )
         s.add( setting.Choice(
             'colorScaling',
-            ['linear', 'sqrt', 'log', 'squared'],
+            list(utils.colorscalings),
             'linear',
-            descr=_('Scaling to transform numbers to color'),
+            descr=_('Scaling to transform numbers to color. '
+                    'diverging puts the centre value at the middle of '
+                    'the colormap (with a symmetric range if min and max '
+                    'are Auto); symlog and asinh are log-like scalings '
+                    'which also handle negative values'),
             usertext=_('Scaling')), 3 )
 
         s.add( setting.DatasetExtended(
@@ -200,6 +230,49 @@ class Image(plotters.GenericPlotter):
             maxval=100,
             formatting=True), 7 )
 
+        s.add( setting.Float(
+            'scaleCentre', 0.,
+            descr=_('Value placed at the middle of the colormap for '
+                    'diverging scaling'),
+            usertext=_('Centre value')) )
+        s.add( setting.Float(
+            'scaleLinWidth', 1.,
+            minval=1e-300,
+            descr=_('Width of the linear region around zero for symlog '
+                    'and asinh scaling'),
+            usertext=_('Linear width')) )
+
+        s.add( setting.Color(
+            'underColor', 'auto',
+            descr=_('Color for values below the minimum (auto uses the '
+                    'lowest colormap color)'),
+            usertext=_('Under color'),
+            formatting=True) )
+        s.add( setting.Color(
+            'overColor', 'auto',
+            descr=_('Color for values above the maximum (auto uses the '
+                    'highest colormap color)'),
+            usertext=_('Over color'),
+            formatting=True) )
+        s.add( setting.Color(
+            'nanColor', 'auto',
+            descr=_('Color for missing (NaN) values (auto is '
+                    'transparent)'),
+            usertext=_('Missing color'),
+            formatting=True) )
+
+        s.add( setting.DatasetOrStr(
+            'xLabels', '',
+            descr=_('Text dataset or comma-separated list of labels for '
+                    'the columns, shown on an x axis in labels mode'),
+            usertext=_('X labels')) )
+        s.add( setting.DatasetOrStr(
+            'yLabels', '',
+            descr=_('Text dataset or comma-separated list of labels for '
+                    'the rows (bottom first), shown on a y axis in labels '
+                    'mode'),
+            usertext=_('Y labels')) )
+
         s.add( setting.Choice(
             'drawMode',
             ['default', 'resample-pixels', 'resample-smooth', 'rectangles'],
@@ -207,6 +280,12 @@ class Image(plotters.GenericPlotter):
             descr=_('Method for drawing output'),
             usertext=_('Draw Mode'),
             formatting=True ) )
+
+        s.add( CellLabels(
+            'CellLabels',
+            descr=_('Labels showing the value of each cell'),
+            usertext=_('Cell labels')),
+            pixmap='settings_axisticklabels' )
 
         # translate smooth to drawMode
         s.add( setting.SettingBackwardCompat(
@@ -234,6 +313,19 @@ class Image(plotters.GenericPlotter):
         """Update data range from data."""
 
         s = self.settings
+
+        if ( s.colorScaling == 'diverging' and s.min == 'Auto' and
+             s.max == 'Auto' ):
+            # symmetric range around centre
+            c = s.scaleCentre
+            dev = 0.
+            if data is not None and data.data.size != 0:
+                with N.errstate(invalid='ignore'):
+                    dev = N.nanmax(N.abs(data.data - c))
+            if not N.isfinite(dev) or dev == 0:
+                dev = 1.
+            return (c-dev, c+dev)
+
         minval = s.min
         if minval == 'Auto':
             if data is not None and len(data.data) != 0:
@@ -274,6 +366,51 @@ class Image(plotters.GenericPlotter):
         elif depname == 'sy':
             axrange[0] = min( axrange[0], yr[0] )
             axrange[1] = max( axrange[1], yr[1] )
+
+    def getAxisLabels(self, direction):
+        """Get labels for the columns or rows of the image, for axes
+        in labels mode."""
+
+        s = self.settings
+        d = self.document
+        setn = s.get('xLabels' if direction == 'horizontal' else 'yLabels')
+        labels = setn.getData(d, checknull=True)
+        data = s.get('data').getData(d)
+        if labels is None or data is None or data.dimensions != 2:
+            return (None, None)
+
+        if len(labels) == 1 and d.data.get(setn.val) is None:
+            # split comma-separated list
+            labels = [l.strip() for l in labels[0].split(',')]
+
+        xc, yc = data.getPixelCentres()
+        coords = N.atleast_1d(
+            xc if direction == 'horizontal' else yc)
+        n = min(len(labels), len(coords))
+        return (labels[:n], N.array(coords[:n]))
+
+    def getColorbarExtras(self, painter):
+        """Extra colorbar information."""
+        s = self.settings
+        d = self.document
+        data = s.get('data').getData(d)
+        minval, maxval = self.getDataValueRange(data)
+        lo, hi = min(minval, maxval), max(minval, maxval)
+
+        clippedlow = clippedhigh = False
+        if data is not None and data.dimensions == 2 and data.data.size:
+            with N.errstate(invalid='ignore'):
+                clippedlow = bool(N.any(data.data < lo))
+                clippedhigh = bool(N.any(data.data > hi))
+
+        return {
+            'centre': s.scaleCentre,
+            'linwidth': s.scaleLinWidth,
+            'under': _specialColor(painter, s.get('underColor')),
+            'over': _specialColor(painter, s.get('overColor')),
+            'clippedlow': clippedlow,
+            'clippedhigh': clippedhigh,
+        }
 
     def getColorbarParameters(self):
         """Return parameters for colorbar."""
@@ -316,7 +453,6 @@ class Image(plotters.GenericPlotter):
             y0 = int(min(yedgep[0], yedgep[-1]))
             y1 = int(max(yedgep[0], yedgep[-1]))
 
-            print(painter.device().logicalDpiY())
             if drawmode == 'resample-pixels':
                 # resample image to a flat bitmap
                 image = qtloops.resampleNonlinearImage(
@@ -358,6 +494,72 @@ class Image(plotters.GenericPlotter):
         if s.hide or data is None or data.dimensions != 2:
             return
 
+        self._cellimage = None
+        self._drawImage(painter, axes, posn, data)
+        if not s.CellLabels.hide and self._cellimage is not None:
+            self.drawCellLabels(painter, axes, posn, data, self._cellimage)
+        self._cellimage = None
+
+    def drawCellLabels(self, painter, axes, posn, data, image):
+        """Draw the value of each cell at its centre."""
+
+        s = self.settings
+        cl = s.CellLabels
+        d = self.document
+
+        vals = N.asarray(data.data, dtype=N.float64)
+        if vals.ndim != 2 or vals.size == 0:
+            return
+        ny, nx = vals.shape
+        xc, yc = data.getPixelCentres()
+        xc = N.broadcast_to(N.asarray(xc, dtype=N.float64), (nx,))
+        yc = N.broadcast_to(N.asarray(yc, dtype=N.float64), (ny,))
+        xp = axes[0].dataToPlotterCoords(posn, xc)
+        yp = axes[1].dataToPlotterCoords(posn, yc)
+
+        font = cl.makeQFont(painter)
+        textcolor = cl.get('color').color(painter)
+        white, black = qt.QColor('white'), qt.QColor('black')
+
+        painter.save()
+        painter.setFont(font)
+        painter.setClipRect(qt.QRectF(
+            qt.QPointF(posn[0], posn[1]), qt.QPointF(posn[2], posn[3])))
+
+        for iy in range(ny):
+            if not (posn[1] <= yp[iy] <= posn[3]):
+                continue
+            for ix in range(nx):
+                v = vals[iy, ix]
+                if not N.isfinite(v) or not (posn[0] <= xp[ix] <= posn[2]):
+                    continue
+
+                if cl.autoContrast:
+                    rgb = qt.QColor.fromRgba(image.pixel(ix, ny-1-iy))
+                    if rgb.alpha() < 128:
+                        col = textcolor
+                    else:
+                        lum = (0.299*rgb.red() + 0.587*rgb.green() +
+                               0.114*rgb.blue())
+                        col = black if lum > 140 else white
+                else:
+                    col = textcolor
+                painter.setPen(qt.QPen(col))
+
+                text = utils.formatNumber(
+                    v*cl.scale, cl.format, locale=d.locale)
+                utils.Renderer(
+                    painter, font, xp[ix], yp[iy], text,
+                    alignhorz=0, alignvert=0, angle=0, doc=d).render()
+
+        painter.restore()
+
+    def _drawImage(self, painter, axes, posn, data):
+        """Draw the image itself."""
+
+        s = self.settings
+        d = self.document
+
         transimg = s.get('transparencyData').getData(d)
         if transimg is not None:
             transimg = transimg.data
@@ -380,7 +582,15 @@ class Image(plotters.GenericPlotter):
             data.data,
             datavaluerange[0], datavaluerange[1],
             s.transparency, transimg=transimg,
+            centre=s.scaleCentre, linwidth=s.scaleLinWidth,
+            undercolor=_specialColor(painter, s.get('underColor')),
+            overcolor=_specialColor(painter, s.get('overColor')),
+            nancolor=_specialColor(painter, s.get('nanColor')),
         )
+
+        if not s.CellLabels.hide:
+            # keep copy for label colors as image may be cropped
+            self._cellimage = image
 
         drawmode = s.drawMode
 
