@@ -173,11 +173,17 @@ class Dataset2DBase(DatasetConcreteBase):
         return text
 
     def returnCopy(self):
+        # only pass ranges if the grid is not given by edges or centres,
+        # as Dataset2D gives the range priority
+        xedge, yedge, xcent, ycent = (
+            self.xedge, self.yedge, self.xcent, self.ycent)
+        xrange = self.xrange if xedge is None and xcent is None else None
+        yrange = self.yrange if yedge is None and ycent is None else None
         return Dataset2D(
             N.array(self.data),
-            xrange=self.xrange, yrange=self.yrange,
-            xedge=self.xedge, yedge=self.yedge,
-            xcent=self.xcent, ycent=self.ycent )
+            xrange=xrange, yrange=yrange,
+            xedge=xedge, yedge=yedge,
+            xcent=xcent, ycent=ycent )
 
     def returnCopyWithNewData(self, **args):
         return Dataset2D(**args)
