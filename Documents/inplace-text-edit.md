@@ -1,7 +1,7 @@
 # Editing text in place on the plot
 
-Double-click text on the plot to edit it right there, as in OriginPro,
-instead of going through the Properties panel.
+Double-click text on the plot to edit it right there, instead of going
+through the Properties panel.
 
 Editable text:
 
