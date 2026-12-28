@@ -541,6 +541,10 @@ class Contour(plotters.GenericPlotter):
         else:
             return ''
 
+    def getKeyTextSetting(self, number):
+        """Contour level keys are generated, so cannot be edited."""
+        return None
+
     def drawKeySymbol(self, number, painter, x, y, width, height):
         """Draw key for contour level."""
         s = self.settings

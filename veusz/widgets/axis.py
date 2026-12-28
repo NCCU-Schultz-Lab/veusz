@@ -1146,6 +1146,9 @@ class Axis(widget.Widget):
 
         texttorender.insert(0, (r, s.get('Label').makeQPen(painter)) )
 
+        # allow label to be double clicked and edited in place
+        painter.helper.registerEditableText(self, 'label', r, font)
+
     def chooseName(self):
         """Get default name for axis. Make x and y axes, then axisN."""
 

@@ -153,6 +153,10 @@ class TextLabel(plotters.FreePlotter):
                 not s.get('xPos').isDataset(d) and
                 not s.get('yPos').isDataset(d) )
 
+            # text can be edited in place unless it comes from a dataset
+            ds = d.data.get(s.label)
+            editabletext = not (ds and ds.dimensions == 1)
+
             controlgraphitems = []
             for index, (x, y, t) in enumerate(zip(
                     xp, yp, itertools.cycle(text))):
@@ -186,6 +190,8 @@ class TextLabel(plotters.FreePlotter):
                         painter, s.Background, path, stroke=pen)
 
                 r.render()
+                if editabletext:
+                    phelper.registerEditableText(self, 'label', r, font)
 
                 # add cgi for adjustable positions
                 if isnotdataset:

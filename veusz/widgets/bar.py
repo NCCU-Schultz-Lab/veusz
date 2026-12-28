@@ -528,6 +528,11 @@ class BarPlotter(GenericPlotter):
         """Get key entry."""
         return [k for k in self.settings.keys if k][number]
 
+    def getKeyTextSetting(self, number):
+        """Setting and index in keys list for key entry number."""
+        idxs = [i for i, k in enumerate(self.settings.keys) if k]
+        return ('keys', idxs[number])
+
     def drawKeySymbol(self, number, painter, x, y, width, height):
         """Draw a fill rectangle for key entry."""
 
