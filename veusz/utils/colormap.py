@@ -911,12 +911,21 @@ class ColorMaps:
         ])
         return iter(items)
 
-def applyScaling(data, mode, minval, maxval):
+# scaling modes which can be used for colors
+colorscalings = (
+    'linear', 'sqrt', 'log', 'squared', 'diverging', 'symlog', 'asinh')
+
+def applyScaling(data, mode, minval, maxval, centre=0., linwidth=1.):
     """Apply a scaling transformation on the data.
     data is a numpy array
-    mode is one of 'linear', 'sqrt', 'log', or 'squared'
+    mode is one of 'linear', 'sqrt', 'log', 'squared', 'diverging',
+      'symlog' or 'asinh'
     minval is the minimum value of the scale
     maxval is the maximum value of the scale
+    centre is the value placed at the middle of the colormap for
+      'diverging' scaling (two linear slopes either side of centre)
+    linwidth is the width of the linear region around zero for 'symlog'
+      and 'asinh' scaling
 
     returns transformed data, valid between 0 and 1
     """
@@ -952,21 +961,62 @@ def applyScaling(data, mode, minval, maxval):
         data = (data-minval)**2 / (maxval-minval)**2
         data[lowermin] = 0.
 
+    elif mode == 'diverging':
+        # two linear slopes, either side of the centre value, so that
+        # the centre is always at the middle of the colormap
+        lo, hi = min(minval, maxval), max(minval, maxval)
+        c = min(max(centre, lo), hi)
+        data = N.array(data, dtype=N.float64)
+        out = N.full(data.shape, 0.5)
+        with N.errstate(invalid='ignore'):
+            below = data < c
+            above = data > c
+        if c > lo:
+            out[below] = 0.5 * (data[below]-lo) / (c-lo)
+        else:
+            out[below] = 0.
+        if hi > c:
+            out[above] = 0.5 + 0.5 * (data[above]-c) / (hi-c)
+        else:
+            out[above] = 1.
+        out[~N.isfinite(data)] = N.nan
+        if minval > maxval:
+            out = 1.-out
+        data = out
+
+    elif mode in ('symlog', 'asinh'):
+        # log-like scalings which handle negative values and are
+        # linear close to zero
+        lw = abs(linwidth) if linwidth else 1.
+        if mode == 'symlog':
+            fn = lambda x: N.sign(x)*N.log10(1.+N.abs(x)/lw)
+        else:
+            fn = lambda x: N.arcsinh(N.asarray(x, dtype=N.float64)/lw)
+        fmin, fmax = fn(minval), fn(maxval)
+        if fmin == fmax:
+            fmax = fmin + 1.
+        data = (fn(N.asarray(data, dtype=N.float64))-fmin) * (1./(fmax-fmin))
+
     else:
         raise RuntimeError('Invalid scaling mode "%s"' % mode)
 
     return data
 
 def applyColorMap(cmap, scaling, datain, minval, maxval,
-                  trans, transimg=None):
+                  trans, transimg=None,
+                  centre=0., linwidth=1.,
+                  undercolor=None, overcolor=None, nancolor=None):
     """Apply a colour map to the 2d data given.
 
     cmap is the color map (numpy of BGRalpha quads)
-    scaling is scaling mode => 'linear', 'sqrt', 'log' or 'squared'
+    scaling is scaling mode (see applyScaling)
     data are the imaging data
     minval and maxval are the extremes of the data for the colormap
     trans is a number from 0 to 100
     transimg is an optional image to apply transparency from
+    centre and linwidth are passed to applyScaling
+    undercolor, overcolor and nancolor are optional QColors for values
+     below the minimum, above the maximum or not finite
     Returns a QImage
     """
 
@@ -991,18 +1041,63 @@ def applyColorMap(cmap, scaling, datain, minval, maxval,
             100.).astype(N.intc)
 
     # apply scaling of data
-    fracs = applyScaling(datain, scaling, minval, maxval)
+    fracs = applyScaling(
+        datain, scaling, minval, maxval, centre=centre, linwidth=linwidth)
 
     img = numpyToQImage(fracs, cmap, transimg is not None)
+    if undercolor is not None or overcolor is not None or nancolor is not None:
+        img = _applySpecialColors(
+            img, datain, minval, maxval, trans,
+            undercolor, overcolor, nancolor)
     if transimg is not None:
         applyImageTransparancy(img, transimg)
     return img
 
+def _applySpecialColors(img, data, minval, maxval, trans,
+                        undercolor, overcolor, nancolor):
+    """Set colors of pixels in img which are out of range or not finite."""
+
+    data = N.asarray(data, dtype=N.float64)
+    if data.ndim != 2 or data.size == 0:
+        return img
+
+    img = img.convertToFormat(qt.QImage.Format.Format_ARGB32)
+    h, w = data.shape
+    bpl = img.bytesPerLine()
+    ptr = img.bits()
+    ptr.setsize(h*bpl)
+    pix = N.frombuffer(ptr, dtype=N.uint32).reshape(h, bpl//4)[:, :w]
+
+    # rows of image are reversed relative to numpy array
+    data = data[::-1, :]
+    finite = N.isfinite(data)
+    with N.errstate(invalid='ignore'):
+        masks = (
+            (nancolor, ~finite),
+            (undercolor, finite & (data < minval)),
+            (overcolor, finite & (data > maxval)),
+        )
+    for col, mask in masks:
+        if col is None or not N.any(mask):
+            continue
+        alpha = int(col.alpha() * (100-trans) / 100.)
+        val = N.uint32(
+            (alpha << 24) | (col.red() << 16) | (col.green() << 8) |
+            col.blue())
+        pix[mask] = val
+
+    return img
+
 def makeColorbarImage(minval, maxval, scaling, cmap, transparency,
-                      direction='horizontal', barsize=128):
+                      direction='horizontal', barsize=128,
+                      centre=0., linwidth=1.):
     """Make a colorbar for the scaling given."""
 
-    if scaling in ('linear', 'sqrt', 'squared'):
+    if scaling in ('linear', 'sqrt', 'squared', 'diverging',
+                   'symlog', 'asinh'):
+        if scaling != 'linear':
+            # more resolution for non-linear scalings
+            barsize = max(barsize, 512)
         # do a linear color scaling
         vals = N.arange(barsize)/(barsize-1.0)*(maxval-minval) + minval
         colorscaling = scaling
@@ -1026,9 +1121,21 @@ def makeColorbarImage(minval, maxval, scaling, cmap, transparency,
         vals = vals.reshape(barsize, 1)
 
     img = applyColorMap(
-        cmap, colorscaling, vals, minval, maxval, transparency)
+        cmap, colorscaling, vals, minval, maxval, transparency,
+        centre=centre, linwidth=linwidth)
 
     return img
+
+def colormapColors(cmap, fracs, transparency=0):
+    """Return list of QColors from the colormap given at the
+    fractions (0 to 1) given."""
+
+    fracs = N.clip(N.asarray(fracs, dtype=N.float64), 0., 1.)
+    if len(fracs) == 0:
+        return []
+    img = applyColorMap(
+        cmap, 'linear', fracs.reshape(1, -1), 0., 1., transparency)
+    return [qt.QColor.fromRgba(img.pixel(i, 0)) for i in range(len(fracs))]
 
 def getColormapArray(cmap, nvals):
     """Get [R,G,B,alpha] array of nvals for colormap array given.

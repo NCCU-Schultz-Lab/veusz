@@ -55,7 +55,7 @@ class ColorBar(axis.Axis):
         s.add( setting.WidgetChoice(
             'widgetName', '',
             descr=_('Corresponding widget'),
-            widgettypes=('image', 'xy', 'nonorthpoint'),
+            widgettypes=('image', 'xy', 'nonorthpoint', 'contour'),
             usertext = _('Widget')), 0 )
 
         s.get('log').readonly = True
@@ -95,6 +95,16 @@ class ColorBar(axis.Axis):
             0.,
             descr = _('Manual vertical fractional position'),
             usertext=_('Vert manual'),
+            formatting=True) )
+
+        s.add( setting.Choice(
+            'extendArrows',
+            ('none', 'auto', 'min', 'max', 'both'),
+            'none',
+            descr = _('Show triangles at the ends of the colorbar for values '
+                      'outside the range. auto shows them where the data '
+                      'go outside the range or out-of-range colors are set'),
+            usertext=_('End arrows'),
             formatting=True) )
 
         s.add( setting.Line(
@@ -196,15 +206,25 @@ class ColorBar(axis.Axis):
         self.updateAxisLocation(bounds)
 
         # update image if necessary with new settings
+        extras = {}
+        cmap = None
         if imgwidget is not None:
             minval, maxval, axisscale, cmapname, trans, invert = \
                 imgwidget.getColorbarParameters()
+            if hasattr(imgwidget, 'getColorbarExtras'):
+                extras = imgwidget.getColorbarExtras(painter)
 
             cmap = self.document.evaluate.getColormap(cmapname, invert)
 
-            img = utils.makeColorbarImage(
-                minval, maxval, axisscale, cmap, trans,
-                direction=s.direction)
+            if extras.get('bands'):
+                # discrete bands are drawn below
+                img = None
+            else:
+                img = utils.makeColorbarImage(
+                    minval, maxval, axisscale, cmap, trans,
+                    direction=s.direction,
+                    centre=extras.get('centre', 0.),
+                    linwidth=extras.get('linwidth', 1.))
         else:
             # couldn't find widget
             minval, maxval, axisscale = 0., 1., 'linear'
@@ -217,6 +237,30 @@ class ColorBar(axis.Axis):
         # now draw image on axis...
         minpix, maxpix = self.graphToPlotterCoords(
             bounds, N.array([minval, maxval]) )
+
+        # make space for any arrows at the ends
+        arrows = self._arrowEnds(extras) if imgwidget is not None else ()
+        if arrows:
+            thick = (bounds[3]-bounds[1]) if horz else (bounds[2]-bounds[0])
+            arrowlen = abs(thick)
+            for end in arrows:
+                pix = minpix if end == 'min' else maxpix
+                other = maxpix if end == 'min' else minpix
+                if horz:
+                    if pix <= other:
+                        bounds[0] += arrowlen
+                    else:
+                        bounds[2] -= arrowlen
+                else:
+                    if pix >= other:
+                        bounds[3] -= arrowlen
+                    else:
+                        bounds[1] += arrowlen
+            phelper.states[(self,0)].bounds = bounds
+            self.updateAxisLocation(bounds)
+            self.computePlottedRange(force=True)
+            minpix, maxpix = self.graphToPlotterCoords(
+                bounds, N.array([minval, maxval]) )
 
         routside = qt.QRectF(
             bounds[0], bounds[1],
@@ -240,6 +284,28 @@ class ColorBar(axis.Axis):
             #qtloops.plotImageAsRects(painter, r, img)
             painter.restore()
 
+        # draw discrete bands, e.g. for contour fills
+        if extras.get('bands'):
+            painter.save()
+            painter.setClipRect(routside)
+            painter.setPen(qt.QPen(qt.Qt.PenStyle.NoPen))
+            for lo, hi, col in extras['bands']:
+                p1, p2 = self.graphToPlotterCoords(bounds, N.array([lo, hi]))
+                if horz:
+                    rect = qt.QRectF(
+                        qt.QPointF(p1, bounds[1]), qt.QPointF(p2, bounds[3]))
+                else:
+                    rect = qt.QRectF(
+                        qt.QPointF(bounds[0], p1), qt.QPointF(bounds[2], p2))
+                painter.fillRect(rect.normalized(), col)
+            painter.restore()
+
+        # draw end arrows
+        for end in arrows:
+            self._drawArrow(
+                painter, bounds, horz, end, minpix, maxpix, extras, cmap,
+                s.get('Border'))
+
         # if there's a border
         if not s.Border.hide:
             painter.setPen( s.get('Border').makeQPen(painter) )
@@ -249,6 +315,72 @@ class ColorBar(axis.Axis):
         # actually draw axis
         axis.Axis._axisDraw(
             self, bounds, parentposn, None, painter, phelper)
+
+    def _arrowEnds(self, extras):
+        """Which ends of colorbar should have arrows."""
+        mode = self.settings.extendArrows
+        if mode == 'none':
+            return ()
+        elif mode == 'min':
+            return ('min',)
+        elif mode == 'max':
+            return ('max',)
+        elif mode == 'both':
+            return ('min', 'max')
+        # auto
+        out = []
+        if extras.get('clippedlow') or extras.get('under') is not None:
+            out.append('min')
+        if extras.get('clippedhigh') or extras.get('over') is not None:
+            out.append('max')
+        return tuple(out)
+
+    def _drawArrow(self, painter, bounds, horz, end, minpix, maxpix,
+                   extras, cmap, borderset):
+        """Draw triangle at end of colorbar."""
+
+        col = extras.get('under' if end == 'min' else 'over')
+        if col is None:
+            if extras.get('bands'):
+                bands = extras['bands']
+                col = bands[0][2] if end == 'min' else bands[-1][2]
+            elif cmap is not None:
+                col = utils.colormapColors(
+                    cmap, [0. if end == 'min' else 1.])[0]
+            else:
+                col = qt.QColor('grey')
+
+        # place arrow at the edge of the bar on the side of this end
+        pix = minpix if end == 'min' else maxpix
+        other = maxpix if end == 'min' else minpix
+        sign = -1 if pix < other else 1
+        if horz:
+            pix = bounds[0] if sign < 0 else bounds[2]
+        else:
+            pix = bounds[1] if sign < 0 else bounds[3]
+
+        if horz:
+            thick = bounds[3]-bounds[1]
+            tip = pix + sign*abs(thick)
+            mid = 0.5*(bounds[1]+bounds[3])
+            pts = [qt.QPointF(pix, bounds[1]), qt.QPointF(tip, mid),
+                   qt.QPointF(pix, bounds[3])]
+        else:
+            thick = bounds[2]-bounds[0]
+            tip = pix + sign*abs(thick)
+            mid = 0.5*(bounds[0]+bounds[2])
+            pts = [qt.QPointF(bounds[0], pix), qt.QPointF(mid, tip),
+                   qt.QPointF(bounds[2], pix)]
+
+        poly = qt.QPolygonF(pts)
+        painter.save()
+        painter.setBrush(qt.QBrush(col))
+        if borderset.hide:
+            painter.setPen(qt.QPen(qt.Qt.PenStyle.NoPen))
+        else:
+            painter.setPen(borderset.makeQPen(painter))
+        painter.drawPolygon(poly)
+        painter.restore()
 
 # allow the factory to instantiate a colorbar
 document.thefactory.register(ColorBar)
