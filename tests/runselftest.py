@@ -62,6 +62,11 @@ try:
 except ImportError:
     h5py = None
 
+try:
+    import scipy
+except ImportError:
+    scipy = None
+
 if 'VEUSZ_INPLACE_TEST' in os.environ:
     sys.path.append(os.getcwd())
     os.environ['PYTHONPATH'] = ('%s:%s' % (
@@ -240,6 +245,7 @@ def runTests(test_saves=False, test_unlink=False):
 
         if ( (base[:5] == 'hdf5_' and h5py is None) or
              (base[:5] == 'fits_' and pyfits is None) or
+             (base[:6] == 'scipy_' and scipy is None) or
              (ext == '.vszh5' and h5py is None) ):
             print(" SKIPPED: missing support module")
             skipped_support += 1

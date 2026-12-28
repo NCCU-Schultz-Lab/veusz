@@ -23,6 +23,7 @@ from . import datasetplugin
 from . import importplugin
 from . import toolsplugin
 from . import votable
+from . import twodplugins
 
 from .field import *
 from .datasetplugin import *
