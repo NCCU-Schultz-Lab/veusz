@@ -861,6 +861,10 @@ class TreeEditDock(qt.QDockWidget):
             m.addAction(self.vzactions[act])
 
         m.addSeparator()
+        m.addAction(self.vzactions['edit.copyformat'])
+        m.addAction(self.vzactions['edit.pasteformat'])
+
+        m.addSeparator()
         m.addAction(self.vzactions['edit.show'])
         m.addAction(self.vzactions['edit.hide'])
 
@@ -959,7 +963,8 @@ class TreeEditDock(qt.QDockWidget):
                              for w in self.selwidgets])
 
         for act in ('edit.cut', 'edit.copy', 'edit.copy_as_image', 'edit.delete',
-                    'edit.moveup', 'edit.movedown', 'edit.rename'):
+                    'edit.moveup', 'edit.movedown', 'edit.rename',
+                    'edit.copyformat'):
             self.vzactions[act].setEnabled(isnotroot)
 
         # show or hide widgets
@@ -1032,6 +1037,20 @@ class TreeEditDock(qt.QDockWidget):
                 self.slotWidgetPaste,
                 icon='kde-edit-paste',
                 key=qt.QKeySequence.StandardKey.Paste),
+            'edit.copyformat': a(
+                self,
+                _('Copy the formatting of the selected widget and its '
+                  'children (not its data)'),
+                _('Copy &Format'),
+                self.slotWidgetCopyFormat,
+                icon='kde-edit-copy', key='Ctrl+Shift+C'),
+            'edit.pasteformat': a(
+                self,
+                _('Paste copied formatting onto the selected widgets of '
+                  'the same type'),
+                _('Paste F&ormat'),
+                self.slotWidgetPasteFormat,
+                icon='kde-edit-paste', key='Ctrl+Shift+V'),
             'edit.moveup': a(
                 self, _('Move the selected widget up'), _('Move &up'),
                 lambda: self.slotWidgetMove(-1),
@@ -1129,6 +1148,8 @@ class TreeEditDock(qt.QDockWidget):
                 'edit.copy',
                 'edit.copy_as_image',
                 'edit.paste',
+                'edit.copyformat',
+                'edit.pasteformat',
                 'edit.delete',
                 'edit.rename',
                 'edit.moveup',
@@ -1284,6 +1305,13 @@ class TreeEditDock(qt.QDockWidget):
             show = document.isWidgetMimePastable(self.selwidgets[0], data)
         self.vzactions['edit.paste'].setEnabled(show)
 
+        # paste format if all selected widgets match the copied format
+        fmt = document.formatcopy.getClipboardFormat()
+        self.vzactions['edit.pasteformat'].setEnabled(
+            len(self.selwidgets) > 0 and all(
+                document.formatcopy.canPasteFormat(fmt, w)
+                for w in self.selwidgets))
+
     def doInitialWidgetSelect(self):
         """Select a sensible initial widget."""
         w = self.document.basewidget
@@ -1305,6 +1333,21 @@ class TreeEditDock(qt.QDockWidget):
             widgets = self.document.applyOperation(op)
             if widgets:
                 self.selectWidget(widgets[0])
+
+    def slotWidgetCopyFormat(self):
+        """Copy formatting of the selected widget to the clipboard."""
+        if self.selwidgets:
+            document.formatcopy.copyFormatToClipboard(self.selwidgets[0])
+
+    def slotWidgetPasteFormat(self):
+        """Paste formatting from the clipboard onto selected widgets."""
+        fmt = document.formatcopy.getClipboardFormat()
+        targets = [
+            w for w in self.selwidgets
+            if document.formatcopy.canPasteFormat(fmt, w)]
+        if targets:
+            self.document.applyOperation(
+                document.formatcopy.OperationFormatPaste(fmt, targets))
 
     def slotWidgetDelete(self):
         """Delete the widget selected."""
