@@ -27,6 +27,7 @@ from .commandinterface import *
 from .commandinterpreter import *
 from .operations import *
 from .mime import *
+from . import formatcopy
 from .painthelper import *
 from .export import AsyncExport, printDialog
 from .dbusinterface import *

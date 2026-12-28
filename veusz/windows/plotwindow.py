@@ -1135,6 +1135,14 @@ class PlotWindow( qt.QGraphicsView ):
 
         menu = qt.QMenu(self)
 
+        # select the widget under the cursor and offer to copy or
+        # paste its formatting
+        if 'edit.copyformat' in self.vzactions:
+            self.selectWidgetAtPos(event.pos())
+            menu.addAction(self.vzactions['edit.copyformat'])
+            menu.addAction(self.vzactions['edit.pasteformat'])
+            menu.addSeparator()
+
         # add some useful entries
         menu.addAction( self.vzactions['view.zoommenu'] )
         menu.addSeparator()
@@ -1172,6 +1180,16 @@ class PlotWindow( qt.QGraphicsView ):
         act.setChecked(self.antialias)
 
         menu.exec(qt.QCursor.pos())
+
+    def selectWidgetAtPos(self, pos):
+        """Select the widget at the window position, if any."""
+        if self.painthelper is None or self.document.getNumberPages() == 0:
+            return
+        scenepos = self.mapToScene(pos)
+        widget = self.painthelper.identifyWidgetAtPoint(
+            scenepos.x(), scenepos.y(), antialias=self.antialias)
+        if widget is not None:
+            self.sigWidgetClicked.emit(widget, 'new')
 
     def actionForceUpdate(self):
         """Force an update for the graph."""
