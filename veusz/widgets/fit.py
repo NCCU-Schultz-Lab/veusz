@@ -30,7 +30,9 @@ from .. import setting
 from .. import utils
 from .. import qtall as qt
 
+from ..utils import fitbounds, fitpresets
 from .function import FunctionPlotter
+from . import fitcontrols
 from . import widget
 
 # try importing iminuit first, then minuit, then None
@@ -53,8 +55,19 @@ def _(text, disambiguation=None, context='Fit'):
     """Translate text."""
     return qt.QCoreApplication.translate(context, text, disambiguation)
 
-def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr):
-    """Do fitting with minuit (if installed)."""
+def voigtProfile(x, sigma, gamma):
+    """Voigt profile for fit expressions (needs scipy)."""
+    from scipy.special import voigt_profile
+    return voigt_profile(x, sigma, gamma)
+
+def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
+              limits=None, fixed=()):
+    """Do fitting with minuit (if installed).
+
+    limits: optional dict of name -> (min, max), None meaning no limit
+    fixed: names of parameters to hold at their starting values
+    """
+    limits = limits or {}
 
     def chi2(params):
         """generate a lambda function to impedance-match between PyMinuit's
@@ -75,7 +88,19 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr):
     fn = eval(fnstr, {'chi2' : chi2, 'N' : N})
 
     print(_('Fitting via Minuit:'))
-    m = minuit.Minuit(fn, **values)
+    if isiminuit1:
+        kwargs = dict(values)
+        for n, lim in limits.items():
+            kwargs['limit_'+n] = lim
+        for n in fixed:
+            kwargs['fix_'+n] = True
+        m = minuit.Minuit(fn, **kwargs)
+    else:
+        m = minuit.Minuit(fn, **values)
+        for n, lim in limits.items():
+            m.limits[n] = lim
+        for n in fixed:
+            m.fixed[n] = True
 
     # set errordef explicitly (least-squares: 1.0 or log-likelihood: 0.5)
     m.errordef = 1.0
@@ -101,23 +126,27 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr):
 
     # print the results
     retchi2 = m.fval
-    dof = len(yvals) - len(params)
+    # fixed parameters do not count against the degrees of freedom
+    free = [n for n in names if n not in fixed]
+    fixedres = ["    %s = %g (fixed)" % (n, m.values[n])
+                for n in names if n in fixed]
+    dof = len(yvals) - len(free)
     redchi2 = retchi2 / dof
 
     if have_err:
         if isiminuit1:
             results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
                 n, m.values[n], m.errors[n], m.merrors[(n, 1.0)],
-                m.merrors[(n, -1.0)]) for n in names]
+                m.merrors[(n, -1.0)]) for n in free]
         else:
             results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
                 n, m.values[n], m.errors[n], m.merrors[n].upper,
-                m.merrors[n].lower) for n in names]
-        print(_('Fit results:\n') + "\n".join(results))
+                m.merrors[n].lower) for n in free]
+        print(_('Fit results:\n') + "\n".join(results + fixedres))
     elif have_symerr:
         print(_('Fit results:\n') + "\n".join([
             "    %s = %g \u00b1 %g" % (n, m.values[n], m.errors[n])
-            for n in names]))
+            for n in free] + fixedres))
         print(_('MINOS error estimate not available.'))
     else:
         print(_('Fit results:\n') + "\n".join([
@@ -143,6 +172,13 @@ class Fit(FunctionPlotter):
             'fit', self.actionFit,
             descr=_('Fit function'),
             usertext=_('Fit function')) )
+        self.addAction( widget.Action(
+            'applyPreset', self.actionApplyPreset,
+            descr=_(
+                'Fill in the function, parameters and bounds from the '
+                'chosen preset, with starting values estimated from the '
+                'data'),
+            usertext=_('Apply preset')) )
 
     @classmethod
     def addSettings(klass, s):
@@ -215,6 +251,29 @@ class Fit(FunctionPlotter):
         f.newDefault('a + b*x')
         f.descr = _('Function to fit')
 
+        # preset menu just above the function, bounds below the parameters
+        s.add( fitcontrols.FitBounds(
+            'bounds', {},
+            descr=_(
+                'Limits on the parameters: a minimum and/or maximum for '
+                'each, or hold it fixed at its current value'),
+            usertext=_('Bounds')),
+            s.setnames.index('values')+1 )
+        s.add( fitcontrols.FitPreset(
+            'preset', '',
+            descr=_(
+                'Preset model function. Choosing one fills in the '
+                'function, parameters and bounds, with starting values '
+                'estimated from the data'),
+            usertext=_('Preset')),
+            s.setnames.index('function') )
+        s.add( setting.Int(
+            'presetPeaks', 2,
+            minval=1, maxval=fitpresets.MAX_PEAKS,
+            descr=_('Number of peaks for the sum-of-peaks presets'),
+            usertext=_('Preset peaks')),
+            s.setnames.index('function') )
+
     def affectsAxisRange(self):
         """This widget provides range information about these axes."""
         s = self.settings
@@ -233,8 +292,97 @@ class Fit(FunctionPlotter):
     def initEnviron(self):
         """Copy data into environment."""
         env = self.document.evaluate.context.copy()
+        if 'voigt_profile' not in env:
+            env['voigt_profile'] = voigtProfile
         env.update( self.settings.values )
         return env
+
+    def getPresetData(self):
+        """Get the data the fit would use, to estimate starting values.
+
+        Returns (xvals, yvals) for the fit variable and the fitted
+        quantity, or (None, None) if there are no data.
+        """
+        s = self.settings
+        d = self.document
+        try:
+            xdata = s.get('xData').getData(d)
+            ydata = s.get('yData').getData(d)
+            if xdata is None or ydata is None:
+                return None, None
+            if s.variable == 'x':
+                xvals, yvals = xdata.data, ydata.data
+            else:
+                xvals, yvals = ydata.data, xdata.data
+            n = min(len(xvals), len(yvals))
+            xvals = N.array(xvals[:n], dtype=N.float64)
+            yvals = N.array(yvals[:n], dtype=N.float64)
+        except Exception:
+            return None, None
+
+        mask = N.isfinite(xvals) & N.isfinite(yvals)
+        if s.fitMin != 'Auto':
+            mask &= xvals >= s.fitMin
+        if s.fitMax != 'Auto':
+            mask &= xvals <= s.fitMax
+        if s.fitRange:
+            try:
+                axname = s.xAxis if s.variable == 'x' else s.yAxis
+                drange = self.parent.getAxes((axname,))[0].getPlottedRange()
+                mask &= (xvals >= min(drange)) & (xvals <= max(drange))
+            except Exception:
+                pass
+        if mask.sum() < 2:
+            return None, None
+        return xvals[mask], yvals[mask]
+
+    def presetOperations(self, name):
+        """Operations to set this fit up from the named preset.
+
+        Returns None if there is no such preset.
+        """
+        s = self.settings
+        preset = fitpresets.getPreset(name)
+        if preset is None:
+            return None
+
+        if preset.needs == 'scipy':
+            try:
+                import scipy.special
+            except ImportError:
+                self.document.log(_(
+                    'The "%s" preset needs the scipy package, which is '
+                    'not installed. Install it with: pip install scipy'
+                ) % name)
+
+        xvals, yvals = self.getPresetData()
+        function, values, bounds = preset.build(
+            x=xvals, y=yvals, variable=s.variable, npeaks=s.presetPeaks)
+
+        return [
+            document.OperationSettingSet(s.get('preset'), name),
+            document.OperationSettingSet(s.get('function'), function),
+            document.OperationSettingSet(s.get('values'), values),
+            document.OperationSettingSet(s.get('bounds'), bounds),
+        ]
+
+    def applyPreset(self, name):
+        """Set function, parameters and bounds from the named preset."""
+        ops = self.presetOperations(name)
+        if ops is None:
+            self.document.log(_('No fit preset called "%s"') % name)
+            return False
+        self.document.applyOperation(
+            document.OperationMultiple(ops, descr=_('apply fit preset')))
+        return True
+
+    def actionApplyPreset(self):
+        """Apply the preset named in the preset setting."""
+        name = self.settings.preset
+        if not name:
+            self.document.log(_('Choose a preset first'))
+            return
+        self.applyPreset(name)
 
     def updateOutputLabel(self, ops, vals, chi2, dof):
         """Use best fit parameters to update text label."""
@@ -356,6 +504,16 @@ class Fit(FunctionPlotter):
             sys.stderr.write(_('No degrees of freedom for fit. Not fitting\n'))
             return
 
+        # limits on parameters and parameters held fixed
+        try:
+            lower, upper, fixed = fitbounds.cleanConstraints(
+                paramnames, s.values, s.bounds)
+        except ValueError as e:
+            sys.stderr.write(_('%s. Not fitting.\n') % e)
+            return
+        constrained = bool(
+            fixed.any() or N.isfinite(lower).any() or N.isfinite(upper).any())
+
         # actually do the fit, either via Minuit or our own LM fitter
         chi2 = 1
         dof = 1
@@ -371,14 +529,39 @@ class Fit(FunctionPlotter):
             sys.stderr.write(_('No data values. Not fitting.\n'))
             return
 
-        if minuit is not None:
+        if minuit is not None and not fixed.all():
+            startvals = s.values
+            limits = {}
+            fixednames = []
+            if constrained:
+                # starting values have to lie inside the limits
+                free = ~fixed
+                params[free] = fitbounds.moveInside(
+                    params[free], lower[free], upper[free])
+                startvals = dict(zip(paramnames, params.tolist()))
+                for i, name in enumerate(paramnames):
+                    if fixed[i]:
+                        fixednames.append(name)
+                    elif N.isfinite(lower[i]) or N.isfinite(upper[i]):
+                        limits[name] = (
+                            lower[i] if N.isfinite(lower[i]) else None,
+                            upper[i] if N.isfinite(upper[i]) else None)
             vals, chi2, dof = minuitFit(
-                evalfunc, params, paramnames, s.values,
-                xvals, yvals, yserr)
+                evalfunc, params, paramnames, startvals,
+                xvals, yvals, yserr, limits=limits, fixed=fixednames)
+            # fixed parameters keep exactly the value they were given
+            for name in fixednames:
+                vals[name] = s.values[name]
         else:
-            print(_('Minuit not available, falling back to simple L-M fitting:'))
-            retn, chi2, dof = utils.fitLM(
-                evalfunc, params, xvals, yvals, yserr)
+            if minuit is None:
+                print(_('Minuit not available, falling back to simple L-M fitting:'))
+            if constrained:
+                retn, chi2, dof = fitbounds.fitConstrained(
+                    evalfunc, params, lower, upper, fixed,
+                    xvals, yvals, yserr)
+            else:
+                retn, chi2, dof = utils.fitLM(
+                    evalfunc, params, xvals, yvals, yserr)
             vals = {}
             for i, v in zip(paramnames, retn):
                 vals[i] = float(v)
