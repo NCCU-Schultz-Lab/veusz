@@ -9,7 +9,7 @@ recursive-include ui *.ui
 recursive-include support *.xml *.desktop
 
 # self tests
-recursive-include tests *.py *.sh *.vsz *.selftest *.csv *.dat *.npy *.npz *.qdp *.pco *.fits *.hdf5
+recursive-include tests *.py *.sh *.vsz *.selftest *.csv *.dat *.npy *.npz *.qdp *.pco *.fits *.hdf5 *.xlsx *.pzfx
 
 # manual source and output
 recursive-include Documents/manual *

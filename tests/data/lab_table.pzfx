@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GraphPadPrismFile PrismXMLVersion="5.00">
+<Table ID="Table0" XFormat="numbers" TableType="XY" EVFormat="AsteriskAfterNumber">
+<Title>Invented kinetics</Title>
+<XColumn Width="81" Decimals="2" Subcolumns="1"><Title>Time</Title><Subcolumn><d>0</d><d>1</d><d>2</d><d>3</d><d>4</d><d>5</d></Subcolumn></XColumn>
+<YColumn Width="81" Decimals="2" Subcolumns="1"><Title>Sample A</Title><Subcolumn><d>0.1</d><d>0.35</d><d>0.6</d><d>0.8</d><d>0.95</d><d>1</d></Subcolumn></YColumn>
+<YColumn Width="81" Decimals="2" Subcolumns="1"><Title>Sample B</Title><Subcolumn><d>0.2</d><d>0.3</d><d>0.45</d><d>0.55</d><d>0.62</d><d>0.65</d></Subcolumn></YColumn>
+</Table>
+</GraphPadPrismFile>

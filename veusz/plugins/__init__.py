@@ -25,6 +25,10 @@ from . import toolsplugin
 from . import votable
 from . import twodplugins
 
+# lab plugins (see labdeps.py)
+from . import labdeps
+from . import labtools
+
 from .field import *
 from .datasetplugin import *
 from .importplugin import *
