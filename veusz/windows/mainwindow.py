@@ -41,6 +41,7 @@ from .. import plugins
 from ..qtwidgets.clicklabel import ClickLabel
 
 from . import consolewindow
+from . import fitreport
 from . import plotwindow
 from . import treeeditwindow
 from .datanavigator import DataNavigatorWindow
@@ -172,6 +173,15 @@ class MainWindow(qt.QMainWindow):
         self.interpreter = self.console.interpreter
         self.addDockWidget(
             qt.Qt.DockWidgetArea.BottomDockWidgetArea, self.console)
+
+        # report on fits: hidden until asked for, or a fit is run
+        self.fitreport = fitreport.FitReportDock(
+            self.document, self, self)
+        self.fitreport.hide()
+        self.addDockWidget(
+            qt.Qt.DockWidgetArea.RightDockWidgetArea, self.fitreport)
+        self.treeedit.widgetsSelected.connect(
+            self.fitreport.selectedWidgets)
 
         # assemble the statusbar
         statusbar = self.statusbar = qt.QStatusBar(self)
@@ -564,6 +574,9 @@ class MainWindow(qt.QMainWindow):
             'view.datanav':
                 a(self, _('Show or hide data navigator window'), _('Data navigator window'),
                   None, checkable=True),
+            'view.fitreport':
+                a(self, _('Show or hide fit report window'), _('Fit report window'),
+                  None, checkable=True),
 
             'view.maintool':
                 a(self, _('Show or hide main toolbar'), _('Main toolbar'),
@@ -690,7 +703,7 @@ class MainWindow(qt.QMainWindow):
         ]
         viewwindowsmenu = [
             'view.edit', 'view.props', 'view.format',
-            'view.console', 'view.datanav',
+            'view.console', 'view.datanav', 'view.fitreport',
             '',
             'view.maintool', 'view.viewtool',
             'view.addtool', 'view.edittool'
@@ -798,6 +811,7 @@ class MainWindow(qt.QMainWindow):
                 (self.formatdock, 'view.format'),
                 (self.console, 'view.console'),
                 (self.datadock, 'view.datanav'),
+                (self.fitreport, 'view.fitreport'),
                 (self.maintoolbar, 'view.maintool'),
                 (self.datatoolbar, 'view.datatool'),
                 (self.treeedit.edittoolbar, 'view.edittool'),
