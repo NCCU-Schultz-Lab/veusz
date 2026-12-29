@@ -16,6 +16,8 @@ free software under the GNU General Public License, version 2 or later (see
 - **What the lab additions are:** the guides in `Documents/`, listed below
 - **Opening lab documents in standard Veusz:**
   `Documents/standard-veusz-compatibility.md`
+- **What behaves differently from standard Veusz:**
+  `Documents/behaviour-changes.md`
 
 | Guide | Feature |
 | --- | --- |
@@ -38,6 +40,7 @@ free software under the GNU General Public License, version 2 or later (see
 | `Documents/lab-peaks.md` | Baseline, peak finding, peak table, multi-peak fit |
 | `Documents/figure-export.md` | Copy page as picture, export presets, batch export |
 | `Documents/standard-veusz-compatibility.md` | Saving a copy for standard Veusz |
+| `Documents/behaviour-changes.md` | Where this build behaves differently from standard Veusz |
 
 This build does not check the Veusz website for updates, does not send usage
 statistics, and does not send crash reports to the Veusz authors.
