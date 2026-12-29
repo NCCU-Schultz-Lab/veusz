@@ -35,6 +35,7 @@ from .. import datasets
 from . import operations
 from . import mime
 from . import export
+from . import dataexport
 
 def _(text, disambiguation=None, context='CommandInterface'):
     """Translate text."""
@@ -103,6 +104,7 @@ class CommandInterface(qt.QObject):
     # commands which can modify disk, etc
     unsafe_commands = [
         'Export',
+        'ExportDatasets',
         'Print',
         'Save',
     ]
@@ -811,6 +813,41 @@ class CommandInterface(qt.QObject):
         )
         e.add(filename, pages)
         e.finish()
+
+    def ExportDatasets(self, filename, datasets=None, format=None,
+                       errorstyle='names', encoding='utf-8'):
+        """Write datasets to a data file.
+
+        filename is the name of the file to write
+        datasets is a list of names of datasets to write, in column
+         order (or a single name). If None, all 1D and 2D datasets
+         are written.
+        format is 'csv', 'tsv' or 'xlsx'. If None, it is taken from the
+         extension of the filename. Writing xlsx needs the openpyxl
+         package.
+        errorstyle is how to label columns of error bars: 'names' for
+         "name err", "name +err" and "name -err" or 'veusz' for "+-", "+"
+         and "-", as used by ImportFileCSV
+        encoding is the text encoding for csv and tsv files
+
+        1D datasets are written as columns of one table, padded with
+        blanks where lengths differ. Each 2D dataset is written as a
+        matrix with the x centres in the first row and the y centres
+        in the first column (as read by ImportFile2D with
+        gridatedge=True). In an xlsx file each 2D dataset has its own
+        sheet. For csv and tsv, 2D datasets exported together with
+        other datasets go to separate files, called filename with
+        the dataset name added before the extension.
+
+        Returns a list of the filenames written.
+        """
+
+        files = dataexport.exportDatasets(
+            self.document, filename, datasetnames=datasets, format=format,
+            errorstyle=errorstyle, encoding=encoding)
+        if self.verbose:
+            print("Exported datasets to %s" % ', '.join(files))
+        return files
 
     def Rename(self, widget, newname):
         """Rename the widget with the path given to the new name.
