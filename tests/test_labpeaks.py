@@ -141,7 +141,7 @@ class RoutineTest(unittest.TestCase):
         N.testing.assert_array_equal(px, x[idx])
 
     def testMeasureKnownPeaks(self):
-        """The milestone target: positions, FWHMs and areas of known
+        """The main target: positions, FWHMs and areas of known
         peaks on a sloped baseline come back within 1%."""
         x, y, base = spectrum()
         corr = y - labpeaks.baselinePolynomial(
