@@ -4477,7 +4477,8 @@
   "Gnuplot 2D data import plugin",
   "Numpy NPY import",
   "Numpy NPZ import",
-  "QDP import"
+  "QDP import",
+  "VO table import"
  ],
  "widgets": {
   "axis": [
