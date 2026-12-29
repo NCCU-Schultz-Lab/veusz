@@ -1,0 +1,281 @@
+# Veusz saved document
+# Self test for filling between the plot line of an xy widget and a
+# second curve (fill to dataset): a band, a gap in the second curve and
+# a constant value, stepped and Bezier lines, an expression and a log axis.
+
+SetCompatLevel(0)
+ImportString('gap(numeric)','''
+-5.000000e-01
+2.900000e-02
+4.410000e-01
+6.470000e-01
+6.090000e-01
+3.480000e-01
+-5.900000e-02
+-5.010000e-01
+nan
+nan
+nan
+-6.560000e-01
+-1.790000e-01
+3.650000e-01
+8.570000e-01
+1.188000e+00
+1.289000e+00
+1.148000e+00
+8.120000e-01
+3.750000e-01
+-4.400000e-02
+''')
+ImportString('hi(numeric)','''
+3.000000e-01
+8.540000e-01
+1.291000e+00
+1.522000e+00
+1.509000e+00
+1.273000e+00
+8.910000e-01
+4.740000e-01
+1.430000e-01
+-3.000000e-03
+9.100000e-02
+4.190000e-01
+9.210000e-01
+1.490000e+00
+2.007000e+00
+2.363000e+00
+2.489000e+00
+2.373000e+00
+2.062000e+00
+1.650000e+00
+1.256000e+00
+''')
+ImportString('lo(numeric)','''
+-3.000000e-01
+2.140000e-01
+6.110000e-01
+8.020000e-01
+7.490000e-01
+4.730000e-01
+5.100000e-02
+-4.060000e-01
+-7.770000e-01
+-9.630000e-01
+-9.090000e-01
+-6.210000e-01
+-1.590000e-01
+3.700000e-01
+8.470000e-01
+1.163000e+00
+1.249000e+00
+1.093000e+00
+7.420000e-01
+2.900000e-01
+-1.440000e-01
+''')
+ImportString('x(numeric)','''
+0.000000e+00
+5.000000e-01
+1.000000e+00
+1.500000e+00
+2.000000e+00
+2.500000e+00
+3.000000e+00
+3.500000e+00
+4.000000e+00
+4.500000e+00
+5.000000e+00
+5.500000e+00
+6.000000e+00
+6.500000e+00
+7.000000e+00
+7.500000e+00
+8.000000e+00
+8.500000e+00
+9.000000e+00
+9.500000e+00
+1.000000e+01
+''')
+ImportString('x2(numeric)','''
+0.000000e+00
+2.000000e+00
+5.000000e+00
+7.000000e+00
+1.000000e+01
+''')
+ImportString('y(numeric)','''
+0.000000e+00
+5.290000e-01
+9.410000e-01
+1.147000e+00
+1.109000e+00
+8.480000e-01
+4.410000e-01
+-1.000000e-03
+-3.570000e-01
+-5.280000e-01
+-4.590000e-01
+-1.560000e-01
+3.210000e-01
+8.650000e-01
+1.357000e+00
+1.688000e+00
+1.789000e+00
+1.648000e+00
+1.312000e+00
+8.750000e-01
+4.560000e-01
+''')
+ImportString('y2(numeric)','''
+1.000000e+00
+2.000000e-01
+8.000000e-01
+-5.000000e-01
+4.000000e-01
+''')
+Set('StyleSheet/axis-function/autoRange', 'next-tick')
+Add('page', name='page1', autoadd=False)
+To('page1')
+Set('width', '18cm')
+Set('height', '12cm')
+Add('grid', name='grid1', autoadd=False)
+To('grid1')
+Set('rows', 2)
+Set('columns', 3)
+Add('graph', name='band', autoadd=False)
+To('band')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'hi')
+Set('PlotLine/hide', True)
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'lo')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+To('..')
+Add('xy', name='mid', autoadd=False)
+To('mid')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'y')
+To('..')
+To('..')
+Add('graph', name='gapvalue', autoadd=False)
+To('gapvalue')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'y')
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'gap')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+Set('FillAbove/fillto', 'dataset')
+Set('FillAbove/fillData', [2.5])
+Set('FillAbove/color', 'red')
+Set('FillAbove/hide', False)
+Set('FillAbove/transparency', 80)
+To('..')
+To('..')
+Add('graph', name='steps', autoadd=False)
+To('steps')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x2')
+Set('yData', 'y2')
+Set('PlotLine/steps', 'centre')
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'y2-0.5')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+To('..')
+To('..')
+Add('graph', name='bezier', autoadd=False)
+To('bezier')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x2')
+Set('yData', 'y2')
+Set('PlotLine/interpType', 'loose-Bezier')
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'y2*0.3-1')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+To('..')
+To('..')
+Add('graph', name='interp', autoadd=False)
+To('interp')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'y')
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'interp(x, x2, y2)')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+To('..')
+Add('xy', name='c', autoadd=False)
+To('c')
+Set('marker', 'none')
+Set('xData', 'x2')
+Set('yData', 'y2')
+To('..')
+To('..')
+Add('graph', name='logy', autoadd=False)
+To('logy')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('log', True)
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='b', autoadd=False)
+To('b')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'hi+1.5')
+Set('FillBelow/fillto', 'dataset')
+Set('FillBelow/fillData', 'lo+0.5')
+Set('FillBelow/color', 'blue')
+Set('FillBelow/hide', False)
+Set('FillBelow/transparency', 60)
+To('..')
+To('..')
+To('..')
+To('..')

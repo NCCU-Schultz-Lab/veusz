@@ -300,15 +300,24 @@ class PointFill(BrushExtended):
         hide = self.get('hide')
         hide.newDefault(True)
         hide.usertext = _('Hide edge fill')
-        hide.descr = _('Hide the filled region to the edge of the plot')
+        hide.descr = _(
+            'Hide the filled region to the edge of the plot or to the '
+            'fill dataset')
         self.get('color').newDefault('grey')
 
         self.add( setting.Choice(
             'fillto',
-            ['top', 'bottom', 'left', 'right'],
+            ['top', 'bottom', 'left', 'right', 'dataset'],
             'top',
-            descr=_('Edge to fill towards'),
+            descr=_('Edge to fill towards, or fill to a second curve '
+                    'given by the fill dataset'),
             usertext=_('Fill to')), 0)
+        self.add( setting.DatasetExtended(
+            'fillData', '',
+            descr=_('Y values of the second curve to fill to, when '
+                    'filling to a dataset. Give a dataset with a value for '
+                    'each X point, an expression or a single value'),
+            usertext=_('Fill dataset')), 1)
 
         self.add( setting.Bool(
             'hideerror', False,
