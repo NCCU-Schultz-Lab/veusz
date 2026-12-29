@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GraphPadPrismFile xmlns="http://graphpad.com/prism/Prism.htm" PrismXMLVersion="5.00">
+<Created><OriginalVersion CreatedByProgram="Invented" CreatedByVersion="0"/></Created>
+<InfoSequence><Ref ID="Info0" Selected="1"/></InfoSequence>
+<Info ID="Info0"><Title>Project info 1</Title><Notes>invented</Notes></Info>
+<TableSequence><Ref ID="Table0"/><Ref ID="Table1"/><Ref ID="Table2"/><Ref ID="Table3"/></TableSequence>
+<Table ID="Table0" XFormat="numbers" YFormat="replicates" Replicates="3" TableType="XY" EVFormat="AsteriskAfterNumber">
+<Title>Binding</Title>
+<RowTitlesColumn Width="89" Decimals="3" Subcolumns="1">
+<Subcolumn><d>r1</d><d>r2</d><d>r3</d><d>r4</d></Subcolumn>
+</RowTitlesColumn>
+<XColumn Width="89" Decimals="3" Subcolumns="1">
+<Title>Conc (nM)</Title>
+<Subcolumn><d>1</d><d>10</d><d>100</d><d>1000</d></Subcolumn>
+</XColumn>
+<YColumn Width="89" Decimals="3" Subcolumns="3">
+<Title>Signal</Title>
+<Subcolumn><d>1.0</d><d>2.0</d><d>5.0</d><d>9.0</d></Subcolumn>
+<Subcolumn><d>2.0</d><d>3.0</d><d>6.0</d><d>9.5</d></Subcolumn>
+<Subcolumn><d>3.0</d><d/><d Excluded="1">70.0</d><d>10.0</d></Subcolumn>
+</YColumn>
+<YColumn Width="89" Decimals="3" Subcolumns="3">
+<Title>Control</Title>
+<Subcolumn><d>0.5</d><d>0.5</d><d>0.5</d><d>0.5</d></Subcolumn>
+<Subcolumn><d>0.7</d><d>0.7</d><d>0.7</d><d>0.7</d></Subcolumn>
+<Subcolumn><d>0.6</d><d>0.6</d><d>0.6</d><d>0.6</d></Subcolumn>
+</YColumn>
+</Table>
+<Table ID="Table1" XFormat="numbers" YFormat="SDN" TableType="XY">
+<Title>Summary</Title>
+<XColumn Width="89" Decimals="3" Subcolumns="1">
+<Title>Time</Title>
+<Subcolumn><d>0</d><d>1</d><d>2</d></Subcolumn>
+</XColumn>
+<YColumn Width="89" Decimals="3" Subcolumns="3"><Title><Font Size="10">Growth</Font></Title><Subcolumn><d>1</d><d>2</d><d>4</d></Subcolumn><Subcolumn><d>0.1</d><d>0.2</d><d>0.4</d></Subcolumn><Subcolumn><d>3</d><d>3</d><d>3</d></Subcolumn></YColumn>
+</Table>
+<Table ID="Table2" XFormat="numbers" YFormat="low-high" TableType="XY">
+<Title>Asymmetric</Title>
+<XColumn Width="89" Decimals="3" Subcolumns="1">
+<Title>x</Title>
+<Subcolumn><d>1</d><d>2</d></Subcolumn>
+</XColumn>
+<YColumn Width="89" Decimals="3" Subcolumns="3">
+<Title>y</Title>
+<Subcolumn><d>10</d><d>20</d></Subcolumn>
+<Subcolumn><d>1</d><d>2</d></Subcolumn>
+<Subcolumn><d>3</d><d>4</d></Subcolumn>
+</YColumn>
+</Table>
+<HugeTable ID="Table3" XFormat="none" YFormat="replicates" TableType="OneWay">
+<Title>Groups</Title>
+<YColumn Width="89" Decimals="3" Subcolumns="1">
+<Title>WT</Title>
+<Subcolumn><d>5.1</d><d>4.9</d><d>5.3</d></Subcolumn>
+</YColumn>
+<YColumn Width="89" Decimals="3" Subcolumns="1">
+<Title>KO</Title>
+<Subcolumn><d>3.2</d><d>3.0</d><d/></Subcolumn>
+</YColumn>
+</HugeTable>
+</GraphPadPrismFile>
