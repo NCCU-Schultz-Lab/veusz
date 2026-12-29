@@ -354,6 +354,28 @@ class BatchTest(SettingsGuard):
         self.assertEqual(results[0].written, [existing])
         self.assertFalse(qt.QImage(existing).isNull())
 
+    def testFailedOverwriteKeepsOldFile(self):
+        os.mkdir(self.outdir)
+        existing = os.path.join(self.outdir, 'one.png')
+        with open(existing, 'w') as f:
+            f.write('keep')
+        from veusz.document import export as exportmod
+        orig = exportmod.AsyncExport.finish
+        def failing(self):
+            orig(self)
+            raise RuntimeError('disk full')
+        exportmod.AsyncExport.finish = failing
+        try:
+            results = batchexport.batchExport(
+                [self.one], 'png', outdir=self.outdir, overwrite=True)
+        finally:
+            exportmod.AsyncExport.finish = orig
+        self.assertEqual(results[0].error, 'disk full')
+        self.assertEqual(results[0].written, [])
+        with open(existing) as f:
+            self.assertEqual(f.read(), 'keep')
+        self.assertEqual(self.names(), ['one.png'])
+
     def testSameNameTwice(self):
         other = os.path.join(self.tmpdir, 'other')
         os.mkdir(other)

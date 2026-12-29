@@ -211,6 +211,9 @@ def exportDocumentFile(
     outputs = planOutputs(
         filename, pages, pagenames, outdir, fmt, singlefile=singlefile)
 
+    # files being replaced are written to a temporary name first and
+    # renamed when done, so a failed export keeps the old file
+    replacing = []
     try:
         os.makedirs(outdir, exist_ok=True)
         exporter = export.AsyncExport(thedoc, **opts)
@@ -223,18 +226,24 @@ def exportDocumentFile(
                 count += 1
             usednames.add(os.path.normcase(outname))
 
+            target = outname
             if os.path.exists(outname):
                 if not overwrite:
                     result.skipped.append(outname)
                     continue
-                os.unlink(outname)
-            exporter.add(outname, outpages)
+                tbase, text = os.path.splitext(outname)
+                target = '%s.partial%s' % (tbase, text)
+                replacing.append((target, outname))
+            exporter.add(target, outpages)
             result.written.append(outname)
 
         if waitfn is None:
             exporter.finish()
         else:
             waitfn(exporter)
+        for tmpname, outname in replacing:
+            os.replace(tmpname, outname)
+        replacing = []
     except (RuntimeError, EnvironmentError, KeyError) as e:
         if isinstance(e, EnvironmentError) and e.strerror:
             result.error = e.strerror
@@ -242,7 +251,17 @@ def exportDocumentFile(
             result.error = _('Cannot export to format %s') % fmt
         else:
             result.error = str(e)
-        result.written = [f for f in result.written if os.path.exists(f)]
+        # an unfinished replacement leaves the old file as it was
+        unfinished = set()
+        for tmpname, outname in replacing:
+            unfinished.add(outname)
+            try:
+                os.remove(tmpname)
+            except OSError:
+                pass
+        result.written = [
+            f for f in result.written
+            if os.path.exists(f) and f not in unfinished]
 
     return result
 
