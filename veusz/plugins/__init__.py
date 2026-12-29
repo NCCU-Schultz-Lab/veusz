@@ -24,6 +24,8 @@ from . import importplugin
 from . import toolsplugin
 from . import votable
 from . import twodplugins
+from . import labheaders
+from . import labcsv
 
 # lab plugins (see labdeps.py)
 from . import labdeps
