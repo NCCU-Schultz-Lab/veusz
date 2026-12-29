@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -76,6 +76,7 @@ FEATURE_NAMES = {
     'test_plotoptions.py': _(
         'Contour, image and colorbar options, page background'),
     'test_portable.py': _('Saving a copy for standard Veusz'),
+    'test_twodplugins.py': _('2D smoothing and density tools'),
     'test_xyzgrid.py': _('2D datasets from x, y, z columns'),
 }
 

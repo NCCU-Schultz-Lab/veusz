@@ -87,7 +87,7 @@ class PrismTest(unittest.TestCase):
         self.assertIsNone(doc.data['WT'].serr)
 
     def testFormats(self):
-        tab = labprism.Table('t', 'XY', 'numbers', 'CV', 1)
+        labprism.Table('t', 'XY', 'numbers', 'CV', 1)
         col = labprism.Column('YColumn', 'y', [
             [('10', False), ('20', False)], [('10', False), ('5', False)]])
         out = labprism._ycolumn(col, 'CV', 2, 'mean and SD', False)

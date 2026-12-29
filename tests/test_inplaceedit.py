@@ -113,7 +113,7 @@ class InPlaceEditTest(unittest.TestCase):
     def testDeletedWhileEditing(self):
         """Committing after the widget was deleted changes nothing and
         adds no undo step."""
-        ed = self.openEditor('/page1/graph1/label1', 'label')
+        self.openEditor('/page1/graph1/label1', 'label')
         info = self.pw.texteditinfo
         label = self.doc.resolveWidgetPath(None, '/page1/graph1/label1')
         self.doc.applyOperation(document.OperationWidgetDelete(label))

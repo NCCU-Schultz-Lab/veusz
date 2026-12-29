@@ -458,7 +458,7 @@ class BoundsTest(DocTest):
                 self.preset('Gaussian')
                 self.ci.Set('fit1/bounds', {'w': {'min': 2., 'max': 9.}})
                 with Fitters(fitter):
-                    values = self.runFit()
+                    self.runFit()
                 res = self.fit.getFitResult()
                 self.assertEqual(res.get('atbound'), ['w'])
                 report = self.fit.getFitReport()

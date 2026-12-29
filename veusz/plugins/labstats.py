@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -105,6 +105,19 @@ def makeTableLines(names, stats, digits=4):
         lines.append('  '.join(cells))
     return lines
 
+# fixed-width fonts found on most computers, so that a saved document
+# keeps its table aligned when opened elsewhere (on Linux, fontconfig
+# gives a matching font for Courier New if it is missing)
+PORTABLE_FIXED_FONTS = ('Courier New', 'Liberation Mono', 'DejaVu Sans Mono')
+
+def tableFontFamily():
+    """Name of a fixed-width font for the statistics table."""
+    families = set(qt.QFontDatabase.families())
+    for name in PORTABLE_FIXED_FONTS:
+        if name in families:
+            return name
+    return PORTABLE_FIXED_FONTS[0]
+
 class StatsTablePlugin(ToolsPlugin):
     """Write descriptive statistics of datasets to a label."""
 
@@ -193,10 +206,8 @@ class StatsTablePlugin(ToolsPlugin):
             text = '\\\\'.join(utils.latexEscape(l) for l in lines)
             # first child, so it is drawn on top of the graphs
             label = page.Add('label', autoadd=False, index=0)
-            fixed = qt.QFontDatabase.systemFont(
-                qt.QFontDatabase.SystemFont.FixedFont)
             label.label.val = text
-            label.Text.font.val = fixed.family()
+            label.Text.font.val = tableFontFamily()
             label.Text.size.val = '8pt'
             label.xPos.val = [0.05]
             label.yPos.val = [0.95]

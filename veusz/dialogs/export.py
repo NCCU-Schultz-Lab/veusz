@@ -159,7 +159,7 @@ class ExportDialog(VeuszDialog):
             'A preset sets the page size of the document, the file '
             'format and the resolution together. Edit the list in '
             'the preferences.'))
-        self.presetApply = qt.QPushButton(_('Apply'))
+        self.presetApply = qt.QPushButton(_('Apply to document'))
         self.presetApply.setAutoDefault(False)
         self.presetApply.setToolTip(_(
             'Set the page size, format and resolution from the preset. '
@@ -237,7 +237,8 @@ class ExportDialog(VeuszDialog):
             if op is not None:
                 self.document.applyOperation(op)
                 root = self.document.basewidget.settings
-                msgs.append(_('page %s x %s') % (root.width, root.height))
+                msgs.append(_('document page size %s x %s (Edit > Undo '
+                              'restores it)') % (root.width, root.height))
 
         fmt = preset['format']
         if fmt:
