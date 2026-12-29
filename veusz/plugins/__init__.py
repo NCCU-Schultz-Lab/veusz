@@ -32,6 +32,7 @@ from . import labdeps
 from . import labtools
 from . import labimport
 from . import labjcamp
+from . import labprism
 
 from .field import *
 from .datasetplugin import *
