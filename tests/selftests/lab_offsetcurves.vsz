@@ -1,0 +1,581 @@
+# Veusz saved document
+# Self test for the lab "Offset curves (waterfall)" tool (Tools -> Lab).
+# Invented data: ten spectra after the tool was run with a Y step of 0.5,
+# an X step of 5 and labels. The offsets are linked expression datasets.
+
+SetCompatLevel(0)
+ImportString('A00(numeric)','''
+2.490000e-01
+4.110000e-01
+6.070000e-01
+8.010000e-01
+9.460000e-01
+1.000000e+00
+9.460000e-01
+8.010000e-01
+6.070000e-01
+4.110000e-01
+2.490000e-01
+1.350000e-01
+6.600000e-02
+2.900000e-02
+1.100000e-02
+4.000000e-03
+1.000000e-03
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+''')
+ImportString('A01(numeric)','''
+7.200000e-02
+1.490000e-01
+2.740000e-01
+4.520000e-01
+6.670000e-01
+8.810000e-01
+1.041000e+00
+1.100000e+00
+1.041000e+00
+8.810000e-01
+6.670000e-01
+4.520000e-01
+2.740000e-01
+1.490000e-01
+7.200000e-02
+3.100000e-02
+1.200000e-02
+4.000000e-03
+1.000000e-03
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+''')
+SetDataExpression('A01_offset', '`A01` + 0.5', linked=True)
+ImportString('A02(numeric)','''
+1.300000e-02
+3.400000e-02
+7.900000e-02
+1.620000e-01
+2.990000e-01
+4.930000e-01
+7.280000e-01
+9.610000e-01
+1.135000e+00
+1.200000e+00
+1.135000e+00
+9.610000e-01
+7.280000e-01
+4.930000e-01
+2.990000e-01
+1.620000e-01
+7.900000e-02
+3.400000e-02
+1.300000e-02
+5.000000e-03
+1.000000e-03
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+''')
+SetDataExpression('A02_offset', '`A02` + 1.0', linked=True)
+ImportString('A03(numeric),+-','''
+2.000000e-03 5.000000e-02
+5.000000e-03 5.000000e-02
+1.400000e-02 5.000000e-02
+3.700000e-02 5.000000e-02
+8.500000e-02 5.000000e-02
+1.760000e-01 5.000000e-02
+3.240000e-01 5.000000e-02
+5.340000e-01 5.000000e-02
+7.880000e-01 5.000000e-02
+1.041000e+00 5.000000e-02
+1.230000e+00 5.000000e-02
+1.300000e+00 5.000000e-02
+1.230000e+00 5.000000e-02
+1.041000e+00 5.000000e-02
+7.880000e-01 5.000000e-02
+5.340000e-01 5.000000e-02
+3.240000e-01 5.000000e-02
+1.760000e-01 5.000000e-02
+8.500000e-02 5.000000e-02
+3.700000e-02 5.000000e-02
+1.400000e-02 5.000000e-02
+5.000000e-03 5.000000e-02
+2.000000e-03 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+0.000000e+00 5.000000e-02
+''')
+SetDataExpression('A03_offset', '`A03` + 1.5', symerr='`A03`', linked=True)
+ImportString('A04(numeric)','''
+0.000000e+00
+0.000000e+00
+2.000000e-03
+5.000000e-03
+1.600000e-02
+4.000000e-02
+9.200000e-02
+1.890000e-01
+3.490000e-01
+5.760000e-01
+8.490000e-01
+1.121000e+00
+1.324000e+00
+1.400000e+00
+1.324000e+00
+1.121000e+00
+8.490000e-01
+5.760000e-01
+3.490000e-01
+1.890000e-01
+9.200000e-02
+4.000000e-02
+1.600000e-02
+5.000000e-03
+2.000000e-03
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+''')
+SetDataExpression('A04_offset', '`A04` + 2.0', linked=True)
+ImportString('A05(numeric)','''
+0.000000e+00
+0.000000e+00
+0.000000e+00
+1.000000e-03
+2.000000e-03
+6.000000e-03
+1.700000e-02
+4.300000e-02
+9.900000e-02
+2.030000e-01
+3.740000e-01
+6.170000e-01
+9.100000e-01
+1.201000e+00
+1.419000e+00
+1.500000e+00
+1.419000e+00
+1.201000e+00
+9.100000e-01
+6.170000e-01
+3.740000e-01
+2.030000e-01
+9.900000e-02
+4.300000e-02
+1.700000e-02
+6.000000e-03
+2.000000e-03
+1.000000e-03
+0.000000e+00
+0.000000e+00
+0.000000e+00
+''')
+SetDataExpression('A05_offset', '`A05` + 2.5', linked=True)
+ImportString('A06(numeric)','''
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+1.000000e-03
+2.000000e-03
+6.000000e-03
+1.800000e-02
+4.600000e-02
+1.050000e-01
+2.170000e-01
+3.990000e-01
+6.580000e-01
+9.700000e-01
+1.281000e+00
+1.514000e+00
+1.600000e+00
+1.514000e+00
+1.281000e+00
+9.700000e-01
+6.580000e-01
+3.990000e-01
+2.170000e-01
+1.050000e-01
+4.600000e-02
+1.800000e-02
+6.000000e-03
+2.000000e-03
+1.000000e-03
+0.000000e+00
+''')
+SetDataExpression('A06_offset', '`A06` + 3.0', linked=True)
+ImportString('A07(numeric)','''
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+1.000000e-03
+2.000000e-03
+7.000000e-03
+1.900000e-02
+4.900000e-02
+1.120000e-01
+2.300000e-01
+4.240000e-01
+6.990000e-01
+1.031000e+00
+1.361000e+00
+1.608000e+00
+1.700000e+00
+1.608000e+00
+1.361000e+00
+1.031000e+00
+6.990000e-01
+4.240000e-01
+2.300000e-01
+1.120000e-01
+4.900000e-02
+1.900000e-02
+7.000000e-03
+2.000000e-03
+''')
+SetDataExpression('A07_offset', '`A07` + 3.5', linked=True)
+ImportString('A08(numeric)','''
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+1.000000e-03
+2.000000e-03
+7.000000e-03
+2.000000e-02
+5.100000e-02
+1.180000e-01
+2.440000e-01
+4.490000e-01
+7.400000e-01
+1.092000e+00
+1.441000e+00
+1.703000e+00
+1.800000e+00
+1.703000e+00
+1.441000e+00
+1.092000e+00
+7.400000e-01
+4.490000e-01
+2.440000e-01
+1.180000e-01
+5.100000e-02
+2.000000e-02
+''')
+SetDataExpression('A08_offset', '`A08` + 4.0', linked=True)
+ImportString('A09(numeric)','''
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+0.000000e+00
+1.000000e-03
+2.000000e-03
+7.000000e-03
+2.100000e-02
+5.400000e-02
+1.250000e-01
+2.570000e-01
+4.740000e-01
+7.810000e-01
+1.152000e+00
+1.521000e+00
+1.797000e+00
+1.900000e+00
+1.797000e+00
+1.521000e+00
+1.152000e+00
+7.810000e-01
+4.740000e-01
+2.570000e-01
+1.250000e-01
+''')
+SetDataExpression('A09_offset', '`A09` + 4.5', linked=True)
+ImportString('wl(numeric)','''
+4.000000e+02
+4.100000e+02
+4.200000e+02
+4.300000e+02
+4.400000e+02
+4.500000e+02
+4.600000e+02
+4.700000e+02
+4.800000e+02
+4.900000e+02
+5.000000e+02
+5.100000e+02
+5.200000e+02
+5.300000e+02
+5.400000e+02
+5.500000e+02
+5.600000e+02
+5.700000e+02
+5.800000e+02
+5.900000e+02
+6.000000e+02
+6.100000e+02
+6.200000e+02
+6.300000e+02
+6.400000e+02
+6.500000e+02
+6.600000e+02
+6.700000e+02
+6.800000e+02
+6.900000e+02
+7.000000e+02
+''')
+SetDataExpression('wl_offset', '`wl` + 5.0', linked=True)
+SetDataExpression('wl_offset2', '`wl` + 10.0', linked=True)
+SetDataExpression('wl_offset3', '`wl` + 15.0', linked=True)
+SetDataExpression('wl_offset4', '`wl` + 20.0', linked=True)
+SetDataExpression('wl_offset5', '`wl` + 25.0', linked=True)
+SetDataExpression('wl_offset6', '`wl` + 30.0', linked=True)
+SetDataExpression('wl_offset7', '`wl` + 35.0', linked=True)
+SetDataExpression('wl_offset8', '`wl` + 40.0', linked=True)
+SetDataExpression('wl_offset9', '`wl` + 45.0', linked=True)
+Set('StyleSheet/axis-function/autoRange', 'next-tick')
+Add('page', name='page1', autoadd=False)
+To('page1')
+Set('width', '12cm')
+Set('height', '12cm')
+Add('graph', name='graph1', autoadd=False)
+To('graph1')
+Add('axis', name='x', autoadd=False)
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='s00', autoadd=False)
+To('s00')
+Set('marker', 'none')
+Set('xData', 'wl')
+Set('yData', 'A00')
+Set('key', '0 min')
+To('..')
+Add('xy', name='s01', autoadd=False)
+To('s01')
+Set('marker', 'none')
+Set('xData', 'wl_offset')
+Set('yData', 'A01_offset')
+Set('key', '5 min')
+To('..')
+Add('xy', name='s02', autoadd=False)
+To('s02')
+Set('marker', 'none')
+Set('xData', 'wl_offset2')
+Set('yData', 'A02_offset')
+Set('key', '10 min')
+To('..')
+Add('xy', name='s03', autoadd=False)
+To('s03')
+Set('marker', 'none')
+Set('xData', 'wl_offset3')
+Set('yData', 'A03_offset')
+Set('key', '15 min')
+To('..')
+Add('xy', name='s04', autoadd=False)
+To('s04')
+Set('marker', 'none')
+Set('xData', 'wl_offset4')
+Set('yData', 'A04_offset')
+Set('key', '20 min')
+To('..')
+Add('xy', name='s05', autoadd=False)
+To('s05')
+Set('marker', 'none')
+Set('xData', 'wl_offset5')
+Set('yData', 'A05_offset')
+Set('key', '25 min')
+To('..')
+Add('xy', name='s06', autoadd=False)
+To('s06')
+Set('marker', 'none')
+Set('xData', 'wl_offset6')
+Set('yData', 'A06_offset')
+Set('key', '30 min')
+To('..')
+Add('xy', name='s07', autoadd=False)
+To('s07')
+Set('marker', 'none')
+Set('xData', 'wl_offset7')
+Set('yData', 'A07_offset')
+Set('key', '35 min')
+To('..')
+Add('xy', name='s08', autoadd=False)
+To('s08')
+Set('marker', 'none')
+Set('xData', 'wl_offset8')
+Set('yData', 'A08_offset')
+Set('key', '40 min')
+To('..')
+Add('xy', name='s09', autoadd=False)
+To('s09')
+Set('marker', 'none')
+Set('xData', 'wl_offset9')
+Set('yData', 'A09_offset')
+Set('key', '45 min')
+To('..')
+Add('label', name='offsetlabel_s00', autoadd=False)
+To('offsetlabel_s00')
+Set('label', '0 min')
+Set('xPos', [700.0])
+Set('yPos', [0.096])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s01', autoadd=False)
+To('offsetlabel_s01')
+Set('label', '5 min')
+Set('xPos', [705.0])
+Set('yPos', [0.596])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s02', autoadd=False)
+To('offsetlabel_s02')
+Set('label', '10 min')
+Set('xPos', [710.0])
+Set('yPos', [1.096])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s03', autoadd=False)
+To('offsetlabel_s03')
+Set('label', '15 min')
+Set('xPos', [715.0])
+Set('yPos', [1.596])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s04', autoadd=False)
+To('offsetlabel_s04')
+Set('label', '20 min')
+Set('xPos', [720.0])
+Set('yPos', [2.096])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s05', autoadd=False)
+To('offsetlabel_s05')
+Set('label', '25 min')
+Set('xPos', [725.0])
+Set('yPos', [2.596])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s06', autoadd=False)
+To('offsetlabel_s06')
+Set('label', '30 min')
+Set('xPos', [730.0])
+Set('yPos', [3.096])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s07', autoadd=False)
+To('offsetlabel_s07')
+Set('label', '35 min')
+Set('xPos', [735.0])
+Set('yPos', [3.598])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s08', autoadd=False)
+To('offsetlabel_s08')
+Set('label', '40 min')
+Set('xPos', [740.0])
+Set('yPos', [4.116])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+Add('label', name='offsetlabel_s09', autoadd=False)
+To('offsetlabel_s09')
+Set('label', '45 min')
+Set('xPos', [745.0])
+Set('yPos', [4.721])
+Set('positioning', 'axes')
+Set('xAxis', 'x')
+Set('yAxis', 'y')
+Set('alignHorz', 'right')
+Set('alignVert', 'bottom')
+To('..')
+To('..')
+To('..')

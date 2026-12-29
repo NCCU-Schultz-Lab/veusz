@@ -13,6 +13,7 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | --- | --- |
 | `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
+| `labplot.py` | Plotting tools (now: *Offset curves (waterfall)*, see `offset-curves.md`) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
 
