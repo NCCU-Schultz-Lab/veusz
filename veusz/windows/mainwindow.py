@@ -504,6 +504,11 @@ class MainWindow(qt.QMainWindow):
                 a(self, _('Export to graphics formats'), _('&Export…'),
                   self.slotFileExport,
                   icon='kde-document-export'),
+            'file.batchexport':
+                a(self,
+                  _('Export the pages of many saved documents'),
+                  _('&Batch export…'),
+                  self.slotFileBatchExport),
             'file.close':
                 a(self, _('Close current window'), _('Close Window'),
                   self.slotCloseActiveWindow,
@@ -671,7 +676,7 @@ class MainWindow(qt.QMainWindow):
             '',
             'file.save', 'file.saveas', 'file.trust',
             '',
-            'file.print', 'file.export',
+            'file.print', 'file.export', 'file.batchexport',
             '',
             'file.close', 'file.quit'
         ]
@@ -1405,6 +1410,13 @@ class MainWindow(qt.QMainWindow):
         """Export the graph."""
         from ..dialogs.export import ExportDialog
         dialog = ExportDialog(self, self.document, self.filename)
+        self.showDialog(dialog)
+        return dialog
+
+    def slotFileBatchExport(self):
+        """Export the pages of many saved documents."""
+        from ..dialogs.batchexport import BatchExportDialog
+        dialog = BatchExportDialog(self)
         self.showDialog(dialog)
         return dialog
 
