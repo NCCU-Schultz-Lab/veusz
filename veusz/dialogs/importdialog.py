@@ -193,10 +193,10 @@ class ImportDialog(VeuszDialog):
         """Guess import tab based on filename."""
         filename = self.filenameedit.text()
 
-        ftype = os.path.splitext(filename)[1]
+        base, ftype = os.path.splitext(filename)
         # strip off any gz, bz2 extensions to get real extension
         while ftype.lower() in ('.gz', '.bz2'):
-            ftype = os.path.splitext(filename)[1]
+            base, ftype = os.path.splitext(base)
         ftype = ftype.lower()
 
         # examine from left to right

@@ -323,6 +323,20 @@ class MissingPackageTest(unittest.TestCase):
 class DialogTest(unittest.TestCase):
     """The Excel tab of the import dialog."""
 
+    def testCompressedName(self):
+        """A name ending in .gz picks the tab of the extension before it
+        (this used to hang the dialog)."""
+        from veusz.dialogs.importdialog import ImportDialog
+        doc = document.Document()
+        dlg = ImportDialog(None, doc)
+        dlg.show()
+        app.processEvents()
+        dlg.filenameedit.setEditText('/nowhere/data.csv.gz')
+        dlg.guessImportTab()
+        self.assertIn('CSV', dlg.methodtab.tabText(
+            dlg.methodtab.currentIndex()))
+        dlg.close()
+
     def testTab(self):
         from veusz.dialogs.importdialog import ImportDialog
         doc = document.Document()
