@@ -15,6 +15,10 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
 | `labplot.py` | Plotting tools (now: *Offset curves (waterfall)*, see `offset-curves.md`) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
+| `labheaders.py` | Header rows (names, units, comments) to dataset names, shared by the importers |
+| `labcsv.py` | Import plugin *Lab CSV* (see `lab-csv-import.md`) |
+| `labjcamp.py` | Import plugin *Lab JCAMP-DX* (see `lab-jcamp-import.md`) |
+| `labprism.py` | Import plugin *Lab Prism pzfx* (see `lab-prism-import.md`); reads the XML with the standard library, so the `pzfx` package is not needed |
 | `labstats.py` | Statistics tools (now: *Statistics table*, see `violin-pie-stats.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
 | `labpeaks.py` | Baseline, peak finding, peak table and multi-peak fit (see `lab-peaks.md`) |
@@ -77,6 +81,9 @@ in a dialog box rather than a crash report.
   * `lab_three_sheets.xlsx`: sheets *Kinetics* (names and units rows, then
     data), *Notes* and *Empty*
   * `lab_table.pzfx`: one XY table in Prism XML
+  * `labcsv_*`: CSV and text tables for `tests/test_labcsv.py`
+  * `labjcamp_*.jdx`: JCAMP-DX spectra made by `make_jcamp_fixtures.py`, for `tests/test_labjcamp.py`
+  * `labprism_tables.pzfx`: four Prism tables (replicates with row titles and an excluded value, mean/SD/N, +/- errors, a column table) made by `make_prism_fixtures.py`, for `tests/test_labprism.py`
   * `lab_excel_import.xlsx`: sheets *Spectra* (names, units and comment
     rows, blanks, a formula error, text), *Kinetics* (dates, repeated and
     missing names) and *Offset* (a table starting at C3), for the Excel
@@ -108,7 +115,6 @@ packages, installed into the same Python environment:
 
 ```
 pip install openpyxl scipy
-pip install pzfx        # only for reading Prism .pzfx files, when that lands
 ```
 
 None are needed to build or start Veusz. A feature whose package is missing
