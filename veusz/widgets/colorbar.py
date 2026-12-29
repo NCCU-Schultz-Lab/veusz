@@ -1,5 +1,6 @@
 #    Copyright (C) 2007 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #

@@ -8,7 +8,7 @@ so please do not report problems with it to them.
 
 Changes from Veusz 4.2.1 were made by the NCCU Schultz Lab from December
 2026 onwards; every change and its date is in this repository's git history,
-and files changed from the original say so in their header. Like Veusz, it is
+and Python files changed from the original say so in their header. Like Veusz, it is
 free software under the GNU General Public License, version 2 or later (see
 `COPYING`).
 
