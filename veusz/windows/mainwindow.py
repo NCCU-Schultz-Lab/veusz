@@ -633,7 +633,7 @@ class MainWindow(qt.QMainWindow):
                 a(self, _('Go to the Veusz home page on the internet'),
                   _('Home page'), self.slotHelpHomepage),
             'help.bug':
-                a(self, _('Report a bug on the internet'),
+                a(self, _('Report a problem with this lab build of Veusz'),
                   _('Suggestions and bugs'), self.slotHelpBug),
             'help.update':
                 a(self, _('Download latest version'),
@@ -936,9 +936,10 @@ class MainWindow(qt.QMainWindow):
         qt.QDesktopServices.openUrl(qt.QUrl('https://veusz.github.io/'))
 
     def slotHelpBug(self):
-        """Go to the veusz bug page."""
+        """Go to the bug page of this modified build (problems with it
+        should not go to the Veusz authors)."""
         qt.QDesktopServices.openUrl(
-            qt.QUrl('https://github.com/veusz/veusz/issues') )
+            qt.QUrl('https://github.com/NCCU-Schultz-Lab/veusz') )
 
     def askTutorial(self):
         """Ask if tutorial wanted."""

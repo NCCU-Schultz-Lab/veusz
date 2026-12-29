@@ -60,8 +60,10 @@ def version():
         sys.exit(1)
 
 def versionToTuple(ver):
-    """Convert version to tuple, e.g. '2.1.1' -> (2,1,1)."""
-    return tuple([int(x) for x in ver.split('.')])
+    """Convert version to tuple, e.g. '2.1.1' -> (2,1,1).
+
+    A local part after '+' (as in '4.2.1+schultzlab.1') is ignored."""
+    return tuple([int(x) for x in ver.split('+')[0].split('.')])
 
 def latestVersion():
     """Get latest version of Veusz from website as string.
@@ -124,4 +126,7 @@ class VersionCheckThread(qt.QThread):
 
 # patch this to be True if you are packaging Veusz and want to disable
 # version checks
-disableVersionChecks=False
+# This is a modified build of Veusz with lab additions. Checking the
+# Veusz website for a newer version would tell users to "update" to a
+# standard release without them, so the check is turned off.
+disableVersionChecks=True

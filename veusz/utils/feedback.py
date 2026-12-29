@@ -39,7 +39,9 @@ ensure lack of traceability.
 """
 
 # patch this to disable any feedback
-disableFeedback=False
+# This modified build does not send usage statistics to the Veusz
+# authors, as they would mix in use of features they did not write.
+disableFeedback=True
 
 # for QSettings
 _org='veusz.org'

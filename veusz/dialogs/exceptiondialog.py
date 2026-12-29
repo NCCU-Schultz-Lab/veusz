@@ -37,7 +37,10 @@ def _(text, disambiguation=None, context="ExceptionDialog"):
     """Translate text."""
     return qt.QCoreApplication.translate(context, text, disambiguation)
 
-_emailUrl ='https://barmag.net/veusz-mail.php'
+# Crash reports from this modified build are not sent to the Veusz
+# authors, who did not write its additions; an empty address hides the
+# send button. Users can save the report and pass it to the lab.
+_emailUrl = ''
 
 _sendformat = \
 '''Email: %s
@@ -197,6 +200,14 @@ class ExceptionDialog(VeuszDialog):
     def checkVeuszVersion(self):
         """See whether there is a later version of veusz and inform the
         user."""
+
+        if utils.disableVersionChecks:
+            self.veuszversionlabel.setText(_(
+                'This is a modified build of Veusz with lab additions. '
+                'Please do not report this problem to the Veusz authors: '
+                'save the report and pass it to whoever looks after this '
+                'build.'))
+            return
 
         newver = utils.latestVersion()
         thisver = utils.version()
