@@ -42,6 +42,19 @@ class ImportTabPlugins(importdialog.ImportTab):
         self.promote = promote
         self.plugininstance = None
 
+        # a promoted plugin adds its file types to the browse dialog
+        if promote is not None:
+            for p in plugins.importpluginregistry:
+                if p.name == promote and p.file_extensions:
+                    self.filetypes = sorted(p.file_extensions)
+                    self.filefilter = p.name
+
+        # update the preview shortly after a plugin option changes
+        self.previewtimer = qt.QTimer(self)
+        self.previewtimer.setSingleShot(True)
+        self.previewtimer.setInterval(400)
+        self.previewtimer.timeout.connect(self.dialog.slotUpdatePreview)
+
     def loadUi(self):
         """Load the user interface."""
         importdialog.ImportTab.loadUi(self)
@@ -125,6 +138,7 @@ class ImportTabPlugins(importdialog.ImportTab):
             layout.addWidget(cntrls[0], row, 0)
             layout.addWidget(cntrls[1], row, 1)
             self.fields.append(cntrls)
+            self.connectPreviewUpdate(cntrls[1])
 
         # update label
         self.pluginDescr.setText(
@@ -132,6 +146,18 @@ class ImportTabPlugins(importdialog.ImportTab):
             (plugin.name, plugin.author, plugin.description))
 
         self.dialog.slotUpdatePreview()
+
+    def connectPreviewUpdate(self, cntrl):
+        """Refresh the preview when the control's value changes."""
+        if hasattr(cntrl, 'sigSettingChanged'):
+            sig = cntrl.sigSettingChanged
+        elif isinstance(cntrl, qt.QComboBox):
+            sig = cntrl.currentTextChanged
+        elif isinstance(cntrl, qt.QLineEdit):
+            sig = cntrl.textChanged
+        else:
+            return
+        sig.connect(lambda *args: self.previewtimer.start())
 
     def doPreview(self, filename, encoding):
         """Preview using plugin."""
