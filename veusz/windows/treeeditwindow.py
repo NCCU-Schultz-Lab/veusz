@@ -21,9 +21,6 @@
 """Window to edit the document using a tree, widget properties
 and formatting properties."""
 
-import os
-import tempfile
-
 from .. import qtall as qt
 
 from .. import widgets
@@ -962,7 +959,7 @@ class TreeEditDock(qt.QDockWidget):
         isnotroot = not any([isinstance(w, widgets.Root)
                              for w in self.selwidgets])
 
-        for act in ('edit.cut', 'edit.copy', 'edit.copy_as_image', 'edit.delete',
+        for act in ('edit.cut', 'edit.copy', 'edit.delete',
                     'edit.moveup', 'edit.movedown', 'edit.rename',
                     'edit.copyformat'):
             self.vzactions[act].setEnabled(isnotroot)
@@ -1029,7 +1026,10 @@ class TreeEditDock(qt.QDockWidget):
                 icon='kde-edit-copy',
                 key=qt.QKeySequence.StandardKey.Copy),
             'edit.copy_as_image': a(
-                self, _('Copy the current page as svg image'), _('&Copy as Image'),
+                self,
+                _('Copy the current page to the clipboard as a picture, '
+                  'for pasting into a document or slide'),
+                _('Copy page as p&icture'),
                 self.slotWidgetCopyAsImage,
                 icon='kde-edit-copy', key='Ctrl+Alt+C'),
             'edit.paste': a(
@@ -1242,68 +1242,36 @@ class TreeEditDock(qt.QDockWidget):
             clipboard.setMimeData(mimedata)
 
     def slotWidgetCopyAsImage(self):
-        """Copy current page to the clipboard as image files."""
-        # general image extentions and their mime types exportable from document
-        exts = {'svg': ['image/svg+xml'],
-                'png': ['image/png', 'PNG'],
-                'bmp': ['image/x-bmp'],
-                }
+        """Copy current page to the clipboard as a picture.
 
-        def checkDone(export, exts):
-            """Check whether exporting pages as images has finished."""
-            if not export.haveDone():
-                return
-            try:
-                export.finish()
-                clipboard = qt.QApplication.clipboard()
-                data = qt.QMimeData()
+        Vector (SVG, EMF) and high resolution bitmap versions are put
+        on the clipboard, according to the preferences."""
 
-                # set images to QMimeData
-                for ext, mimes in exts.items():
-                    try:
-                        fname = os.path.join(tmpdir.name, 'tmp.{}'.format(ext))
-                        with open(fname, 'rb') as fo:
-                            bs = fo.read()
-                        for mime in mimes:
-                            data.setData(mime, bs)
-                        os.remove(fname)
-                    except:
-                        pass
+        doc = self.document
+        pagenumber = self.parentwin.plot.getPageNumber()
+        if pagenumber < 0 or pagenumber >= doc.getNumberPages():
+            return
 
-                # set QMimeData to clipboard
-                clipboard.setMimeData(data)
-                tmpdir.cleanup()
+        try:
+            hwnd = int(self.parentwin.winId())
+        except Exception:
+            hwnd = None
 
-            except:
-                qt.QMessageBox.critical(self, _("Error - Veusz"), _("Error while exporting images"))
-            self.checktimer.stop()
+        qt.QApplication.setOverrideCursor(
+            qt.QCursor(qt.Qt.CursorShape.WaitCursor))
+        try:
+            names = document.pageclipboard.copyPageToClipboard(
+                doc, pagenumber, hwnd=hwnd)
+        except Exception as e:
+            qt.QApplication.restoreOverrideCursor()
+            qt.QMessageBox.critical(
+                self, _("Error - Veusz"),
+                _("Error copying page as a picture\n\n%s") % str(e))
+            return
+        qt.QApplication.restoreOverrideCursor()
 
-        # read settings from settingdb
-        setdb = setting.settingdb
-        export = document.AsyncExport(
-            self.document,
-            bitmapdpi=setdb['export_DPI'],
-            pdfdpi=setdb['export_DPI_PDF2'],
-            antialias=setdb['export_antialias'],
-            color=setdb['export_color'],
-            quality=setdb['export_quality'],
-            backcolor=setdb['export_background'],
-            svgtextastext=setdb['export_SVG_text_as_text'],
-            svgdpi=setdb['export_DPI_SVG'],
-        )
-
-        tmpdir = tempfile.TemporaryDirectory()
-        pages = [self.parentwin.plot.getPageNumber()]
-
-        # export images to temporary files
-        for ext in exts:
-            fname = os.path.join(tmpdir.name, 'tmp.{}'.format(ext))
-            export.add(fname, pages)
-
-        # copy images to clipboard after finishing export
-        self.checktimer = qt.QTimer(self)
-        self.checktimer.timeout.connect(lambda: checkDone(export, exts))
-        self.checktimer.start(20)
+        self.parentwin.updateStatusbar(
+            _("Copied page as picture (%s)") % ', '.join(names))
 
     def updatePasteButton(self):
         """Is the data on the clipboard a valid paste at the currently

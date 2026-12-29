@@ -546,6 +546,12 @@ class PointPlotter(GenericPlotter):
         dsetn = self.settings.get(dataname)
         data = dsetn.getData(self.document)
 
+        if depname == 'sy':
+            # curves being filled to also need to be in the range
+            for fillds in self._getFillDatasets():
+                if fillds:
+                    fillds.updateRangeAuto(axrange, axis.settings.log)
+
         if data:
             data.updateRangeAuto(axrange, axis.settings.log)
         elif dsetn.isEmpty():
@@ -558,6 +564,98 @@ class PointPlotter(GenericPlotter):
                 length = data.data.shape[0]
                 axrange[0] = min(axrange[0], 1)
                 axrange[1] = max(axrange[1], length)
+
+    def _getFillDatasets(self):
+        """Get datasets for the curves to fill to.
+
+        Returns a list for FillBelow and FillAbove. Items are None
+        unless the fill is shown, is in fill to dataset mode and has
+        valid data.
+        """
+        s = self.settings
+        out = []
+        for fillstyle in s.FillBelow, s.FillAbove:
+            ds = None
+            if not fillstyle.hide and fillstyle.fillto == 'dataset':
+                ds = fillstyle.get('fillData').getData(self.document)
+                if ds is not None and (
+                        ds.dimensions != 1 or ds.datatype != 'numeric' or
+                        ds.empty()):
+                    ds = None
+            out.append(ds)
+        return out
+
+    def _getFillPlotterCoords(self, fillds, idxvals, axis, posn):
+        """Get plotter coordinates of the curve to fill to, for the
+        part of the data with the indices in the dataset given.
+
+        Returns an array with nan where there is no value to fill to.
+        """
+        idxs = idxvals.data.astype(N.intp)
+        filldata = fillds.data
+        if len(filldata) == 1:
+            # single value: constant baseline
+            vals = N.full(len(idxs), filldata[0], dtype=N.float64)
+        else:
+            vals = N.full(len(idxs), N.nan)
+            valid = idxs < len(filldata)
+            vals[valid] = filldata[idxs[valid]]
+
+        finite = N.isfinite(vals)
+        if axis.settings.log:
+            finite &= vals > 0
+        with N.errstate(invalid='ignore', divide='ignore'):
+            plt = N.array(
+                axis.dataToPlotterCoords(posn, vals), dtype=N.float64)
+        plt[~finite] = N.nan
+        return plt
+
+    def _fillToCurve(self, painter, fillstyle, xvals, yvals, fillyvals,
+                     posn, xdata, ydata, cliprect, beziertype=None):
+        """Fill the region between the plot line and a second curve
+        with the same x coordinates and y coordinates fillyvals.
+
+        Points where fillyvals is not finite are left unfilled.
+        """
+
+        # a dataset with no error bars, to stand in for the y data
+        # of the second curve when making stepped lines
+        noerrs = datasets.Dataset(data=N.zeros(len(fillyvals)))
+        nosteps = self.settings.PlotLine.steps == 'off'
+
+        # work through each run of points where there is a second curve
+        finite = N.isfinite(fillyvals) & N.isfinite(xvals) & N.isfinite(yvals)
+        edges = N.flatnonzero(N.diff(N.concatenate(
+            ([False], finite, [False])).astype(N.int8)))
+        for start, end in zip(edges[::2], edges[1::2]):
+            if end-start < 2:
+                continue
+            sl = slice(start, end)
+            pts = self._getLinePoints(
+                xvals[sl], yvals[sl], posn, xdata[sl], ydata[sl])
+
+            # the second curve is followed backwards to close the region
+            if nosteps:
+                backpts = qt.QPolygonF()
+                utils.addNumpyToPolygonF(
+                    backpts, xvals[sl][::-1], fillyvals[sl][::-1])
+            else:
+                fwdpts = self._getLinePoints(
+                    xvals[sl], fillyvals[sl], posn, xdata[sl], noerrs[sl])
+                backpts = qt.QPolygonF([
+                    fwdpts[i] for i in range(len(fwdpts)-1, -1, -1)])
+            if len(pts) < 2 or len(backpts) < 2:
+                continue
+
+            if beziertype is None:
+                pts += backpts
+                utils.brushExtFillPolygon(painter, fillstyle, cliprect, pts)
+            else:
+                path = self._getBezierLine(pts, cliprect, beziertype)
+                path.connectPath(
+                    self._getBezierLine(backpts, cliprect, beziertype))
+                path.closeSubpath()
+                utils.brushExtFillPath(painter, fillstyle, path)
 
     def _getLinePoints( self, xvals, yvals, posn, xdata, ydata ):
         """Get the points corresponding to the line connecting the points."""
@@ -674,8 +772,13 @@ class PointPlotter(GenericPlotter):
         return path
 
     def _drawBezierLine( self, painter, xvals, yvals, posn,
-                         xdata, ydata, cliprect, beziertype ):
-        """Handle bezier lines and fills."""
+                         xdata, ydata, cliprect, beziertype,
+                         fillyvals=(None, None) ):
+        """Handle bezier lines and fills.
+
+        fillyvals are the y plotter coordinates of the curves to fill
+        to for FillBelow and FillAbove (or None)
+        """
 
         pts = self._getLinePoints(xvals, yvals, posn, xdata, ydata)
         if len(pts) < 2:
@@ -684,8 +787,15 @@ class PointPlotter(GenericPlotter):
         s = self.settings
 
         # do filling
-        for fillstyle in s.FillBelow, s.FillAbove:
-            if not fillstyle.hide:
+        for fillstyle, fillyv in zip((s.FillBelow, s.FillAbove), fillyvals):
+            if fillstyle.hide:
+                pass
+            elif fillstyle.fillto == 'dataset':
+                if fillyv is not None:
+                    self._fillToCurve(
+                        painter, fillstyle, xvals, yvals, fillyv, posn,
+                        xdata, ydata, cliprect, beziertype=beziertype)
+            else:
                 x1, y1, x2, y2 = {
                     'top': (pts[0].x(), posn[1], pts[-1].x(), posn[1]),
                     'bottom': (pts[0].x(), posn[3], pts[-1].x(), posn[3]),
@@ -702,8 +812,12 @@ class PointPlotter(GenericPlotter):
             painter.strokePath(path, s.PlotLine.makeQPen(painter))
 
     def _drawPlotLine( self, painter, xvals, yvals, posn, xdata, ydata,
-                       cliprect ):
-        """Draw the line connecting the points."""
+                       cliprect, fillyvals=(None, None) ):
+        """Draw the line connecting the points.
+
+        fillyvals are the y plotter coordinates of the curves to fill
+        to for FillBelow and FillAbove (or None)
+        """
 
         pts = self._getLinePoints(xvals, yvals, posn, xdata, ydata)
         if len(pts) < 2:
@@ -711,8 +825,15 @@ class PointPlotter(GenericPlotter):
         s = self.settings
 
         # do filling
-        for fillstyle in s.FillBelow, s.FillAbove:
-            if not fillstyle.hide:
+        for fillstyle, fillyv in zip((s.FillBelow, s.FillAbove), fillyvals):
+            if fillstyle.hide:
+                pass
+            elif fillstyle.fillto == 'dataset':
+                if fillyv is not None:
+                    self._fillToCurve(
+                        painter, fillstyle, xvals, yvals, fillyv, posn,
+                        xdata, ydata, cliprect)
+            else:
                 fillPtsToEdge(painter, pts, posn, cliprect, fillstyle)
 
         # draw line between points
@@ -908,12 +1029,21 @@ class PointPlotter(GenericPlotter):
             length = min( len(xv.data), len(yv.data) )
             text = text*(length // len(text)) + text[:length % len(text)]
 
+        # curves to fill to (if any). We keep track of the indices of
+        # the points plotted, so gaps in these curves do not break up
+        # the plot line
+        filldatasets = self._getFillDatasets()
+        idxds = None
+        if filldatasets[0] or filldatasets[1]:
+            idxds = datasets.Dataset(data=N.arange(
+                min(len(xv.data), len(yv.data)), dtype=N.float64))
+
         # loop over chopped up values
         nanbreak = s.nanHandling == 'break-on'
 
-        for xvals, yvals, tvals, ptvals, cvals in (
+        for xvals, yvals, tvals, ptvals, cvals, idxvals in (
             datasets.generateValidDatasetParts(
-                [xv, yv, text, scalepoints, colorpoints],
+                [xv, yv, text, scalepoints, colorpoints, idxds],
                 breakds=nanbreak)):
 
             #print "Calculating coordinates"
@@ -942,15 +1072,21 @@ class PointPlotter(GenericPlotter):
             #print "Painting plot line"
             # plot data line (and/or filling above or below)
             if not s.PlotLine.hide or not s.FillAbove.hide or not s.FillBelow.hide:
+                fillyvals = [
+                    None if fillds is None else self._getFillPlotterCoords(
+                        fillds, idxvals, axes[1], posn)
+                    for fillds in filldatasets
+                ]
                 interpolation_type = s.PlotLine.interpType
                 if interpolation_type != "linear":
                     self._drawBezierLine(
                         painter, xplotter, yplotter, posn,
-                        xvals, yvals, cliprect, interpolation_type )
+                        xvals, yvals, cliprect, interpolation_type,
+                        fillyvals=fillyvals )
                 else:
                     self._drawPlotLine(
                         painter, xplotter, yplotter, posn,
-                        xvals, yvals, cliprect )
+                        xvals, yvals, cliprect, fillyvals=fillyvals )
 
             #print "Painting error bars"
             # plot normal errors bars

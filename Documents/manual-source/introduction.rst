@@ -474,6 +474,11 @@ functions and values.
    the Veusz setting given by the full path,
    e.g. :command:`%{{SETTING('/page1/width')}}%`.
 
+#. :command:`JOIN(items[, sep])` - join the items of a list or
+   dataset into one piece of text, separated by line breaks (or by
+   sep if given). For example, the rows of a text dataset can be shown
+   as lines of a label using :command:`%{{JOIN(DATA('rows'))}}%`.
+
 #. :command:`LANG(mapping)` - mapping is a dictionary which maps
    language names to strings. This returns the string corresponding to
    the current language. The keys come from the locale names which are
