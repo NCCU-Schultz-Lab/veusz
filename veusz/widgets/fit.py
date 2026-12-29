@@ -36,6 +36,8 @@ from ..utils import fitbounds, fitpresets
 from .function import FunctionPlotter
 from . import fitcontrols
 from . import widget
+# voigt_profile() is available in every expression of the document
+from ..document.evaluate import voigtProfile  # noqa: F401
 
 # try importing iminuit first, then minuit, then None
 try:
@@ -64,11 +66,6 @@ class _FitNotifier(qt.QObject):
     sigFitted = qt.pyqtSignal(object)
 
 fitnotifier = _FitNotifier()
-
-def voigtProfile(x, sigma, gamma):
-    """Voigt profile for fit expressions (needs scipy)."""
-    from scipy.special import voigt_profile
-    return voigt_profile(x, sigma, gamma)
 
 def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
               limits=None, fixed=()):
@@ -372,8 +369,6 @@ class Fit(FunctionPlotter):
     def initEnviron(self):
         """Copy data into environment."""
         env = self.document.evaluate.context.copy()
-        if 'voigt_profile' not in env:
-            env['voigt_profile'] = voigtProfile
         env.update( self.settings.values )
         return env
 

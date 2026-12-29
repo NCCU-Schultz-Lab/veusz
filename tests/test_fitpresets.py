@@ -408,6 +408,20 @@ class PresetFitTest(DocTest):
             path = '/page1/graph1/fit1/' + name
             self.assertEqual(ci2.Get(path), self.ci.Get(path), name)
 
+class VoigtEverywhereTest(DocTest):
+    """voigt_profile() works outside the fit widget too."""
+
+    @unittest.skipIf(not havescipy, 'needs scipy')
+    def testFunctionWidget(self):
+        self.ci.Add('function', name='f1',
+                    function='voigt_profile(x-1, 0.5, 0.3)')
+        self.ci.SetDataExpression(
+            'v', 'voigt_profile(linspace(-1, 1, 3), 0.5, 0.3)')
+        v = self.doc.data['v'].data
+        self.assertEqual(len(v), 3)
+        self.assertAlmostEqual(v[0], v[2])
+        self.assertGreater(v[1], v[0])
+
 class BoundsTest(DocTest):
     """Done-when: a bounded parameter stays inside its bounds; a fixed
     one does not move."""

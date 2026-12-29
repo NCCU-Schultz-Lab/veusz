@@ -138,6 +138,27 @@ class FormatCopyTest(unittest.TestCase):
         self.assertEqual(document.formatcopy.formatFromMime(mime), fmt)
         self.assertIsNone(document.formatcopy.formatFromMime(qt.QMimeData()))
 
+    def test_malformed_clipboard(self):
+        """Clipboard data of the right type but the wrong shape is
+        ignored, not pasted part way."""
+        import json
+        fc = document.formatcopy
+        good = fc.collectFormat(w(self.doc, '/page1/grid1/g1'))
+        bad = [
+            {'widgettype': 'graph'},
+            {'widgettype': 'graph', 'settings': {}, 'children': 'x'},
+            {'widgettype': 'graph', 'settings': {'a': {}}, 'children': []},
+            {'widgettype': 'graph', 'settings': {'a': {'ref': 'R'}},
+             'children': []},
+            dict(good, children=[{'widgettype': 'axis'}]),
+            [1, 2],
+        ]
+        for fmt in bad:
+            mime = qt.QMimeData()
+            mime.setData(fc.formatmime, qt.QByteArray(
+                json.dumps(fmt).encode('utf-8')))
+            self.assertIsNone(fc.formatFromMime(mime), fmt)
+
     def test_can_paste(self):
         fmt = document.formatcopy.collectFormat(w(self.doc, '/page1/grid1/g1'))
         cp = document.formatcopy.canPasteFormat

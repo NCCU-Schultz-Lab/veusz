@@ -68,6 +68,12 @@ def _(text, disambiguation=None, context="Evaluate"):
 #  * Importing functions
 #  * Evaluating expressions (non checking Python)
 
+def voigtProfile(x, sigma, gamma):
+    """voigt_profile() in expressions: the normalised Voigt profile
+    (needs scipy)."""
+    from scipy.special import voigt_profile
+    return voigt_profile(x, sigma, gamma)
+
 class Evaluate:
     """Class to manage evaluation of expressions in a special environment."""
 
@@ -144,6 +150,7 @@ class Evaluate:
         c['SETTING'] = self._evalsetting
         c['LANG'] = self._evallang
         c['JOIN'] = self._evaljoin
+        c['voigt_profile'] = voigtProfile
 
         for name, val in self.def_imports:
             self._updateImport(name, val)
