@@ -614,3 +614,38 @@ update when the data are updated.
 
 Click the ``Capture`` button to start the capture. Click ``Finish`` or
 ``Cancel`` to stop. Cancelling destroys captured data.
+
+Exporting datasets
+==================
+
+Datasets can be written to data files for use in other programs,
+including datasets created by expressions or dataset plugins. Use
+:menuselection:`Data --> Export datasets`, or select datasets in the
+data navigator window and choose :guilabel:`Export` from the context
+menu. Tick the datasets to write, choose the file format and click
+:guilabel:`Export`. The formats are comma-separated values (CSV),
+tab-separated values (TSV) and Excel workbooks (.xlsx). Writing
+workbooks requires the optional openpyxl Python module.
+
+One dimensional numeric, date and text datasets are written as the
+columns of a single table, with the dataset names in the first row.
+Columns are padded with blank cells if the datasets have different
+lengths. Error bars are written in columns following their dataset.
+These are either named after the dataset (``y err`` for symmetric
+errors, ``y +err`` and ``y -err`` for asymmetric errors), or have the
+names ``+-``, ``+`` and ``-``. Choose the second form if the file is
+to be read back into Veusz with the CSV import, as the error bars
+are then attached to their dataset.
+
+Each two dimensional dataset is written as a matrix. The first row
+contains the x positions of the centres of the pixels and the first
+column the y positions, with the highest y at the top. In a workbook
+each 2D dataset is written to a sheet of its own. In CSV and TSV
+files, if 2D datasets are exported along with other datasets, each 2D
+dataset is written to a separate file, named after the chosen file
+and the dataset. These files can be read back with the 2D import,
+using the option to read the pixel positions from the top row and
+left column.
+
+Datasets can also be exported from scripts with the
+:ref:`ExportDatasets <Command.ExportDatasets>` command.

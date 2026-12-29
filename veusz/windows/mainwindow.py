@@ -618,6 +618,10 @@ class MainWindow(qt.QMainWindow):
             'data.reload':
                 a(self, _('Reload linked datasets'), _('&Reload'),
                   self.slotDataReload, icon='kde-view-refresh', key='F5'),
+            'data.export':
+                a(self, _('Export datasets to a CSV, TSV or Excel file'),
+                  _('E&xport datasets…'),
+                  lambda: self.slotDataExport(), icon='kde-document-export'),
 
             'help.home':
                 a(self, _('Go to the Veusz home page on the internet'),
@@ -730,6 +734,8 @@ class MainWindow(qt.QMainWindow):
             'data.import', 'data.edit', 'data.create',
             'data.create2d', 'data.capture', 'data.filter', 'data.histogram',
             'data.reload',
+            '',
+            'data.export',
         ]
         helpmenu = [
             'help.home', 'help.bug', 'help.update',
@@ -907,6 +913,15 @@ class MainWindow(qt.QMainWindow):
         """Reload linked datasets."""
         from ..dialogs.reloaddata import ReloadData
         dialog = ReloadData(self.document, self)
+        self.showDialog(dialog)
+        return dialog
+
+    def slotDataExport(self, datasets=None):
+        """Export datasets to a data file.
+        datasets: optional list of dataset names to select
+        """
+        from ..dialogs.dataexport import DataExportDialog
+        dialog = DataExportDialog(self, self.document, datasets=datasets)
         self.showDialog(dialog)
         return dialog
 
