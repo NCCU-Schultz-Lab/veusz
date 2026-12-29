@@ -15,6 +15,7 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
+| `labpeaks.py` | Baseline, peak finding, peak table and multi-peak fit (see `lab-peaks.md`) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
 appear under **Data → Operations → Lab** or **Tools → Lab**:
