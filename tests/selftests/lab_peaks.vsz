@@ -1,0 +1,311 @@
+# Veusz saved document
+# Self test for the lab baseline and peak plugins (Data -> Operations ->
+# Lab: Baseline, Peak table; Tools -> Lab: Show peaks on graph, Fit
+# found peaks). Invented data: two peaks on a sloping line. Uses numpy
+# only (no peak finding, which needs scipy).
+
+SetCompatLevel(0)
+DatasetPlugin('Lab baseline', {'asym': 0.01, 'dips': False, 'ds_baseline': 'base_band', 'ds_corrected': '', 'ds_x': 'x', 'ds_y': 'y', 'method': 'Rubber band', 'order': 1, 'regions': '', 'smooth': 100000.0})
+DatasetPlugin('Lab baseline', {'asym': 0.01, 'dips': False, 'ds_baseline': 'base_poly', 'ds_corrected': 'corrected', 'ds_x': 'x', 'ds_y': 'y', 'method': 'Polynomial', 'order': 1, 'regions': '0:12, 45:48, 88:100', 'smooth': 100000.0})
+ImportString('guess(numeric)','''
+2.900000e+01
+6.600000e+01
+''')
+DatasetPlugin('Lab peak table', {'areamode': 'Within N x FWHM of the centre', 'dips': False, 'ds_peaks': 'guess', 'ds_x': 'x', 'ds_y': 'corrected', 'limits': '', 'nfwhm': 1.5, 'prefix': 'peak'})
+ImportString('x(numeric)','''
+0.000000e+00
+1.000000e+00
+2.000000e+00
+3.000000e+00
+4.000000e+00
+5.000000e+00
+6.000000e+00
+7.000000e+00
+8.000000e+00
+9.000000e+00
+1.000000e+01
+1.100000e+01
+1.200000e+01
+1.300000e+01
+1.400000e+01
+1.500000e+01
+1.600000e+01
+1.700000e+01
+1.800000e+01
+1.900000e+01
+2.000000e+01
+2.100000e+01
+2.200000e+01
+2.300000e+01
+2.400000e+01
+2.500000e+01
+2.600000e+01
+2.700000e+01
+2.800000e+01
+2.900000e+01
+3.000000e+01
+3.100000e+01
+3.200000e+01
+3.300000e+01
+3.400000e+01
+3.500000e+01
+3.600000e+01
+3.700000e+01
+3.800000e+01
+3.900000e+01
+4.000000e+01
+4.100000e+01
+4.200000e+01
+4.300000e+01
+4.400000e+01
+4.500000e+01
+4.600000e+01
+4.700000e+01
+4.800000e+01
+4.900000e+01
+5.000000e+01
+5.100000e+01
+5.200000e+01
+5.300000e+01
+5.400000e+01
+5.500000e+01
+5.600000e+01
+5.700000e+01
+5.800000e+01
+5.900000e+01
+6.000000e+01
+6.100000e+01
+6.200000e+01
+6.300000e+01
+6.400000e+01
+6.500000e+01
+6.600000e+01
+6.700000e+01
+6.800000e+01
+6.900000e+01
+7.000000e+01
+7.100000e+01
+7.200000e+01
+7.300000e+01
+7.400000e+01
+7.500000e+01
+7.600000e+01
+7.700000e+01
+7.800000e+01
+7.900000e+01
+8.000000e+01
+8.100000e+01
+8.200000e+01
+8.300000e+01
+8.400000e+01
+8.500000e+01
+8.600000e+01
+8.700000e+01
+8.800000e+01
+8.900000e+01
+9.000000e+01
+9.100000e+01
+9.200000e+01
+9.300000e+01
+9.400000e+01
+9.500000e+01
+9.600000e+01
+9.700000e+01
+9.800000e+01
+9.900000e+01
+1.000000e+02
+''')
+ImportString('y(numeric)','''
+2.000000e+00
+2.030000e+00
+2.060000e+00
+2.090000e+00
+2.120000e+00
+2.150000e+00
+2.180000e+00
+2.210000e+00
+2.240000e+00
+2.270000e+00
+2.300000e+00
+2.330000e+00
+2.361000e+00
+2.393000e+00
+2.427000e+00
+2.466000e+00
+2.515000e+00
+2.584000e+00
+2.688000e+00
+2.849000e+00
+3.100000e+00
+3.477000e+00
+4.017000e+00
+4.746000e+00
+5.669000e+00
+6.750000e+00
+7.914000e+00
+9.043000e+00
+1.000000e+01
+1.065100e+01
+1.090000e+01
+1.071100e+01
+1.012000e+01
+9.223000e+00
+8.154000e+00
+7.050000e+00
+6.029000e+00
+5.166000e+00
+4.497000e+00
+4.017000e+00
+3.701000e+00
+3.511000e+00
+3.410000e+00
+3.369000e+00
+3.365000e+00
+3.383000e+00
+3.417000e+00
+3.464000e+00
+3.525000e+00
+3.604000e+00
+3.707000e+00
+3.843000e+00
+4.018000e+00
+4.242000e+00
+4.523000e+00
+4.865000e+00
+5.270000e+00
+5.732000e+00
+6.240000e+00
+6.775000e+00
+7.311000e+00
+7.817000e+00
+8.262000e+00
+8.615000e+00
+8.850000e+00
+8.950000e+00
+8.910000e+00
+8.735000e+00
+8.442000e+00
+8.057000e+00
+7.611000e+00
+7.135000e+00
+6.660000e+00
+6.212000e+00
+5.810000e+00
+5.465000e+00
+5.183000e+00
+4.962000e+00
+4.798000e+00
+4.682000e+00
+4.607000e+00
+4.564000e+00
+4.544000e+00
+4.541000e+00
+4.550000e+00
+4.567000e+00
+4.590000e+00
+4.615000e+00
+4.643000e+00
+4.671000e+00
+4.701000e+00
+4.730000e+00
+4.760000e+00
+4.790000e+00
+4.820000e+00
+4.850000e+00
+4.880000e+00
+4.910000e+00
+4.940000e+00
+4.970000e+00
+5.000000e+00
+''')
+Set('StyleSheet/axis-function/autoRange', 'next-tick')
+Add('page', name='page1', autoadd=False)
+To('page1')
+Add('grid', name='grid1', autoadd=False)
+To('grid1')
+Set('rows', 2)
+Set('columns', 1)
+Add('graph', name='raw', autoadd=False)
+To('raw')
+Add('axis', name='x', autoadd=False)
+To('x')
+Set('label', 'x')
+To('..')
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('label', 'Raw')
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='spectrum', autoadd=False)
+To('spectrum')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'y')
+To('..')
+Add('xy', name='poly', autoadd=False)
+To('poly')
+Set('marker', 'none')
+Set('color', 'red')
+Set('xData', 'x')
+Set('yData', 'base_poly')
+To('..')
+Add('xy', name='band', autoadd=False)
+To('band')
+Set('marker', 'none')
+Set('color', 'blue')
+Set('xData', 'x')
+Set('yData', 'base_band')
+Set('PlotLine/style', 'dashed')
+To('..')
+To('..')
+Add('graph', name='corrected', autoadd=False)
+To('corrected')
+Add('axis', name='x', autoadd=False)
+To('x')
+Set('label', 'x')
+To('..')
+Add('axis', name='y', autoadd=False)
+To('y')
+Set('label', 'Corrected')
+Set('max', 11.0)
+Set('direction', 'vertical')
+To('..')
+Add('xy', name='spectrum', autoadd=False)
+To('spectrum')
+Set('marker', 'none')
+Set('xData', 'x')
+Set('yData', 'corrected')
+To('..')
+Add('xy', name='peaks', autoadd=False)
+To('peaks')
+Set('marker', 'arrowdown')
+Set('markerSize', '4pt')
+Set('xData', 'peak_position')
+Set('yData', 'peak_height')
+Set('labels', 'peak_label')
+Set('PlotLine/hide', True)
+Set('Label/posnHorz', 'centre')
+Set('Label/posnVert', 'top')
+Set('Label/size', '8pt')
+To('..')
+Add('label', name='peaktable', autoadd=False)
+To('peaktable')
+Set('label', "%{{ JOIN(DATA('peak_table')) }}%")
+Set('xPos', [0.97])
+Set('yPos', [0.97])
+Set('alignHorz', 'right')
+Set('alignVert', 'top')
+Set('Text/size', '8pt')
+To('..')
+Add('fit', name='peakfit', autoadd=False)
+To('peakfit')
+Set('xData', 'x')
+Set('yData', 'corrected')
+Set('function', 'A1/(1+4*((x-c1)/w1)**2) + A2/(1+4*((x-c2)/w2)**2)')
+Set('values', {'A1': 7.992683345836947, 'A2': 4.992094952175029, 'c1': 30.00001753092287, 'c2': 65.0000559893849, 'w1': 9.993547924357959, 'w2': 13.987741067509909})
+Set('color', 'green')
+Set('steps', 1000)
+To('..')
+To('..')
+To('..')
+To('..')

@@ -41,6 +41,7 @@ from .. import plugins
 from ..qtwidgets.clicklabel import ClickLabel
 
 from . import consolewindow
+from . import fitreport
 from . import plotwindow
 from . import treeeditwindow
 from .datanavigator import DataNavigatorWindow
@@ -172,6 +173,15 @@ class MainWindow(qt.QMainWindow):
         self.interpreter = self.console.interpreter
         self.addDockWidget(
             qt.Qt.DockWidgetArea.BottomDockWidgetArea, self.console)
+
+        # report on fits: hidden until asked for, or a fit is run
+        self.fitreport = fitreport.FitReportDock(
+            self.document, self, self)
+        self.fitreport.hide()
+        self.addDockWidget(
+            qt.Qt.DockWidgetArea.RightDockWidgetArea, self.fitreport)
+        self.treeedit.widgetsSelected.connect(
+            self.fitreport.selectedWidgets)
 
         # assemble the statusbar
         statusbar = self.statusbar = qt.QStatusBar(self)
@@ -504,6 +514,11 @@ class MainWindow(qt.QMainWindow):
                 a(self, _('Export to graphics formats'), _('&Export…'),
                   self.slotFileExport,
                   icon='kde-document-export'),
+            'file.batchexport':
+                a(self,
+                  _('Export the pages of many saved documents'),
+                  _('&Batch export…'),
+                  self.slotFileBatchExport),
             'file.close':
                 a(self, _('Close current window'), _('Close Window'),
                   self.slotCloseActiveWindow,
@@ -559,6 +574,9 @@ class MainWindow(qt.QMainWindow):
             'view.datanav':
                 a(self, _('Show or hide data navigator window'), _('Data navigator window'),
                   None, checkable=True),
+            'view.fitreport':
+                a(self, _('Show or hide fit report window'), _('Fit report window'),
+                  None, checkable=True),
 
             'view.maintool':
                 a(self, _('Show or hide main toolbar'), _('Main toolbar'),
@@ -600,6 +618,10 @@ class MainWindow(qt.QMainWindow):
             'data.reload':
                 a(self, _('Reload linked datasets'), _('&Reload'),
                   self.slotDataReload, icon='kde-view-refresh', key='F5'),
+            'data.export':
+                a(self, _('Export datasets to a CSV, TSV or Excel file'),
+                  _('E&xport datasets…'),
+                  lambda: self.slotDataExport(), icon='kde-document-export'),
 
             'help.home':
                 a(self, _('Go to the Veusz home page on the internet'),
@@ -671,7 +693,7 @@ class MainWindow(qt.QMainWindow):
             '',
             'file.save', 'file.saveas', 'file.trust',
             '',
-            'file.print', 'file.export',
+            'file.print', 'file.export', 'file.batchexport',
             '',
             'file.close', 'file.quit'
         ]
@@ -685,7 +707,7 @@ class MainWindow(qt.QMainWindow):
         ]
         viewwindowsmenu = [
             'view.edit', 'view.props', 'view.format',
-            'view.console', 'view.datanav',
+            'view.console', 'view.datanav', 'view.fitreport',
             '',
             'view.maintool', 'view.viewtool',
             'view.addtool', 'view.edittool'
@@ -712,6 +734,8 @@ class MainWindow(qt.QMainWindow):
             'data.import', 'data.edit', 'data.create',
             'data.create2d', 'data.capture', 'data.filter', 'data.histogram',
             'data.reload',
+            '',
+            'data.export',
         ]
         helpmenu = [
             'help.home', 'help.bug', 'help.update',
@@ -793,6 +817,7 @@ class MainWindow(qt.QMainWindow):
                 (self.formatdock, 'view.format'),
                 (self.console, 'view.console'),
                 (self.datadock, 'view.datanav'),
+                (self.fitreport, 'view.fitreport'),
                 (self.maintoolbar, 'view.maintool'),
                 (self.datatoolbar, 'view.datatool'),
                 (self.treeedit.edittoolbar, 'view.edittool'),
@@ -888,6 +913,15 @@ class MainWindow(qt.QMainWindow):
         """Reload linked datasets."""
         from ..dialogs.reloaddata import ReloadData
         dialog = ReloadData(self.document, self)
+        self.showDialog(dialog)
+        return dialog
+
+    def slotDataExport(self, datasets=None):
+        """Export datasets to a data file.
+        datasets: optional list of dataset names to select
+        """
+        from ..dialogs.dataexport import DataExportDialog
+        dialog = DataExportDialog(self, self.document, datasets=datasets)
         self.showDialog(dialog)
         return dialog
 
@@ -1405,6 +1439,13 @@ class MainWindow(qt.QMainWindow):
         """Export the graph."""
         from ..dialogs.export import ExportDialog
         dialog = ExportDialog(self, self.document, self.filename)
+        self.showDialog(dialog)
+        return dialog
+
+    def slotFileBatchExport(self):
+        """Export the pages of many saved documents."""
+        from ..dialogs.batchexport import BatchExportDialog
+        dialog = BatchExportDialog(self)
         self.showDialog(dialog)
         return dialog
 

@@ -151,6 +151,31 @@ class ExportDialog(VeuszDialog):
         elif lay is not None:
             lay.addWidget(self.exportTransparent)
 
+        # presets which set the page size and export options together
+        self.presetCombo = qt.QComboBox()
+        self.presetCombo.setSizePolicy(
+            qt.QSizePolicy.Policy.Expanding, qt.QSizePolicy.Policy.Fixed)
+        self.presetCombo.setToolTip(_(
+            'A preset sets the page size of the document, the file '
+            'format and the resolution together. Edit the list in '
+            'the preferences.'))
+        self.presetApply = qt.QPushButton(_('Apply'))
+        self.presetApply.setAutoDefault(False)
+        self.presetApply.setToolTip(_(
+            'Set the page size, format and resolution from the preset. '
+            'The change of page size can be undone.'))
+        self.presetApply.clicked.connect(self.applyPresetClicked)
+        self.presetEdit = qt.QPushButton(_('Edit presets…'))
+        self.presetEdit.setAutoDefault(False)
+        self.presetEdit.clicked.connect(self.editPresetsClicked)
+        playout = qt.QHBoxLayout()
+        playout.addWidget(qt.QLabel(_('Preset')))
+        playout.addWidget(self.presetCombo)
+        playout.addWidget(self.presetApply)
+        playout.addWidget(self.presetEdit)
+        self.layout().insertLayout(0, playout)
+        self.updatePresets()
+
         # set correct format
         self.fmtradios[ext].click()
 
@@ -175,6 +200,67 @@ class ExportDialog(VeuszDialog):
         width = self.size().width()
         self.adjustSize()
         self.resize(width, self.size().height())
+
+    def updatePresets(self):
+        """Fill the list of presets from the settings."""
+        last = setting.settingdb.get('export_preset_last', '')
+        self.presets = document.exportpresets.getPresets()
+        self.presetCombo.clear()
+        for preset in self.presets:
+            self.presetCombo.addItem('%s (%s)' % (
+                preset['name'],
+                document.exportpresets.describePreset(preset)))
+            if preset['name'] == last:
+                self.presetCombo.setCurrentIndex(self.presetCombo.count()-1)
+        for c in self.presetCombo, self.presetApply:
+            c.setEnabled(bool(self.presets))
+
+    def editPresetsClicked(self):
+        """Open the preferences to edit the presets."""
+        from .preferences import PreferencesDialog
+        dialog = PreferencesDialog(self.mainwindow)
+        dialog.showFigureExportTab()
+        dialog.exec()
+        self.updatePresets()
+
+    def applyPreset(self, preset):
+        """Set the page size and the export options from a preset."""
+        epresets = document.exportpresets
+        msgs = []
+
+        if preset['width'] and self.document.getNumberPages() > 0:
+            if self.pageselected == 'single':
+                pages = [self.mainwindow.plot.getPageNumber()]
+            else:
+                pages = None
+            op = epresets.pageSizeOperation(self.document, preset, pages)
+            if op is not None:
+                self.document.applyOperation(op)
+                root = self.document.basewidget.settings
+                msgs.append(_('page %s x %s') % (root.width, root.height))
+
+        fmt = preset['format']
+        if fmt:
+            radio = self.fmtradios.get(fmt)
+            if radio is not None and radio.isEnabled():
+                radio.click()
+                msgs.append(fmt.upper())
+            else:
+                msgs.append(_('%s not available') % fmt.upper())
+
+        if preset['dpi']:
+            self.exportDPI.setEditText(str(preset['dpi']))
+            setting.settingdb['export_DPI'] = preset['dpi']
+            msgs.append(_('%i dpi') % preset['dpi'])
+
+        setting.settingdb['export_preset_last'] = preset['name']
+        self.showMessage(_('Preset applied: %s') % ', '.join(msgs))
+
+    def applyPresetClicked(self):
+        """Apply the preset chosen."""
+        idx = self.presetCombo.currentIndex()
+        if 0 <= idx < len(self.presets):
+            self.applyPreset(self.presets[idx])
 
     def formatClicked(self, fmt):
         """If the format is changed."""

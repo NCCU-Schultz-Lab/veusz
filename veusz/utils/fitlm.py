@@ -31,8 +31,8 @@ except:
     import scipy.linalg as NLA
 
 def fitLM(func, params, xvals, yvals, errors,
-          stopdeltalambda = 1e-5,
-          deltaderiv = 1e-5, maxiters = 20, Lambda = 1e-4):
+          stopdeltalambda = 1e-13,
+          deltaderiv = 1e-6, maxiters = 200, Lambda = 1e-4):
 
     """
     Use Marquardt method as described in Bevington & Robinson to fit data
@@ -48,11 +48,17 @@ def fitLM(func, params, xvals, yvals, errors,
     errors are a numpy of errors on the y data points.
     Set all to 1 if not important.
 
-    stopdeltalambda: minimum change in chi2 to carry on fitting
-    deltaderiv: change to make in parameters to calculate derivative
+    stopdeltalambda: stop when chi2 improves by less than this fraction
+    deltaderiv: fractional change to make in parameters to calculate
+     derivative (absolute change if the parameter is zero)
     maxiters: maximum number of better fitting solutions before stopping
     Lambda: starting lambda value (as described in Bevington)
+
+    Returns (params, chi2, dof)
     """
+
+    params = N.array(params, dtype='float64')
+    nparams = len(params)
 
     # optimisation to avoid computing this all the time
     inve2 = 1. / errors**2
@@ -62,81 +68,84 @@ def fitLM(func, params, xvals, yvals, errors,
     chi2 = ( (oldfunc - yvals)**2 * inve2 ).sum()
 
     # initialise temporary space
-    beta = N.zeros( len(params), dtype='float64' )
-    alpha = N.zeros( (len(params), len(params)), dtype='float64' )
-    derivs = N.zeros( (len(params), len(xvals)), dtype='float64' )
+    derivs = N.zeros( (nparams, len(xvals)), dtype='float64' )
 
     done = False
     iters = 0
     while iters < maxiters and not done:
-        # iterate over each of the parameters and calculate the derivatives
-        # of chi2 to populate the beta vector
+        # calculate the derivative of the function at each of the
+        # points wrt the parameters, using central differences
+        for i in range(nparams):
+            orig = params[i]
+            delta = deltaderiv*abs(orig) if orig != 0 else deltaderiv
+            params[i] = orig + delta
+            funcplus = func(params, xvals)
+            params[i] = orig - delta
+            funcminus = func(params, xvals)
+            params[i] = orig
+            derivs[i] = (funcplus - funcminus) * (0.5/delta)
 
-        # also calculate the derivative of the function at each of the points
-        # wrt the parameters
+        # beta is -0.5 * dchi2 / dparam
+        beta = N.dot(derivs, (yvals - oldfunc) * inve2)
 
-        for i in range( len(params) ):
-            params[i] += deltaderiv
-            new_func = func(params, xvals)
-            chi2_new = ((new_func - yvals)**2 * inve2).sum()
-            params[i] -= deltaderiv
+        # alpha is the curvature matrix
+        alpha = N.dot(derivs * inve2, derivs.T)
 
-            beta[i] = chi2_new - chi2
-            derivs[i] = new_func - oldfunc
+        # try increasing lambda until we get a better fit
+        better = False
+        while not better:
+            # twiddle alpha using lambda
+            thisalpha = alpha * (
+                1. + N.identity(nparams, dtype='float64')*Lambda)
 
-        # beta is now dchi2 / dparam
-        beta *= (-0.5 / deltaderiv)
-        derivs *= (1. / deltaderiv)
+            # now work out deltas on parameters to get better fit
+            try:
+                deltas = NLA.solve(thisalpha, beta)
+            except NLA.LinAlgError:
+                deltas = N.dot(NLA.pinv(thisalpha), beta)
 
-        # calculate alpha matrix
-        # FIXME: stupid - must be a better way to avoid this iteration
-        for j in range( len(params) ):
-            for k in range(j+1):
-                v = (derivs[j]*derivs[k] * inve2).sum()
-                alpha[j][k] = v
-                alpha[k][j] = v
+            # new solution
+            new_params = params+deltas
+            new_func = func(new_params, xvals)
+            new_chi2 = ( (new_func - yvals)**2 * inve2 ).sum()
 
-        # twiddle alpha using lambda
-        alpha *= 1. + N.identity(len(params), dtype='float64')*Lambda
+            if N.isnan(new_chi2) or new_chi2 > chi2:
+                # if solution is worse, increase lambda
+                Lambda *= 10.
+                if Lambda > 1e20:
+                    # cannot improve the solution any more
+                    break
+            else:
+                better = True
 
-        # now work out deltas on parameters to get better fit
-        deltas = NLA.solve(alpha, beta)
-
-        # new solution
-        new_params = params+deltas
-        new_func = func(new_params, xvals)
-        new_chi2 = ( (new_func - yvals)**2 * inve2 ).sum()
-
-        if N.isnan(new_chi2):
-            sys.stderr.write('Chi2 is NaN. Aborting fit.\n')
+        if not better:
+            if N.isnan(new_chi2):
+                sys.stderr.write('Chi2 is NaN. Aborting fit.\n')
+            done = True
             break
 
-        if new_chi2 > chi2:
-            # if solution is worse, increase lambda
-            Lambda *= 10.
-        else:
-            # better fit, so we accept this solution
+        # better fit, so we accept this solution
 
-            # if the change is small
-            done = chi2 - new_chi2 < stopdeltalambda
+        # stop if the change is small
+        done = chi2 - new_chi2 <= stopdeltalambda*chi2
 
-            chi2 = new_chi2
-            params = new_params
-            oldfunc = new_func
-            Lambda *= 0.1
+        chi2 = new_chi2
+        params = new_params
+        oldfunc = new_func
+        Lambda = max(Lambda*0.1, 1e-12)
 
-            # format new parameters
-            iters += 1
-            p = [iters, chi2] + params.tolist()
-            str = ("%5i " + "%8g " * (len(params)+1)) % tuple(p)
-            print(str)
+        # format new parameters
+        iters += 1
+        p = [iters, chi2] + params.tolist()
+        str = ("%5i " + "%8g " * (nparams+1)) % tuple(p)
+        print(str)
 
     if not done:
         sys.stderr.write("Warning: maximum number of iterations reached\n")
 
     # print out fit statistics at end
-    dof = len(yvals) - len(params)
-    redchi2 = chi2 / dof
+    dof = len(yvals) - nparams
+    redchi2 = chi2 / dof if dof > 0 else N.nan
     print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (chi2, dof, redchi2))
 
     return (params, chi2, dof)

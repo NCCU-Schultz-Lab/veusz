@@ -1344,6 +1344,10 @@ class PlotWindow( qt.QGraphicsView ):
             menu.addAction(self.vzactions['edit.pasteformat'])
             menu.addSeparator()
 
+        if 'edit.copy_as_image' in self.vzactions:
+            menu.addAction(self.vzactions['edit.copy_as_image'])
+            menu.addSeparator()
+
         # add some useful entries
         menu.addAction( self.vzactions['view.zoommenu'] )
         menu.addSeparator()

@@ -117,6 +117,27 @@ Set to 0 to disable threads.</string>
          </property>
         </widget>
        </item>
+       <item row="6" column="0">
+        <widget class="QLabel" name="label_undoDepth">
+         <property name="text">
+          <string>Undo history size</string>
+         </property>
+        </widget>
+       </item>
+       <item row="6" column="1">
+        <widget class="QSpinBox" name="undoDepthSpinBox">
+         <property name="toolTip">
+          <string>Number of operations which can be undone in each document.
+Larger values use more memory when editing large datasets.</string>
+         </property>
+         <property name="minimum">
+          <number>1</number>
+         </property>
+         <property name="maximum">
+          <number>1000</number>
+         </property>
+        </widget>
+       </item>
        <item row="5" column="0">
         <widget class="QLabel" name="label_2">
          <property name="text">

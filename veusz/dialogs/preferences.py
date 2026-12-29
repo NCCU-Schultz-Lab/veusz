@@ -51,6 +51,151 @@ color_schemes = [
     ('breeze-dark', _('Breeze dark')),
 ]
 
+class FigureExportTab(qt.QWidget):
+    """Preferences for copying pages as pictures and for the list of
+    export presets."""
+
+    columns = ('name', 'width', 'height', 'format', 'dpi')
+
+    def __init__(self, parent=None):
+        qt.QWidget.__init__(self, parent)
+        setdb = setting.settingdb
+        layout = qt.QVBoxLayout(self)
+
+        # copying a page as a picture
+        copygrp = qt.QGroupBox(_('Copy page as picture'))
+        form = qt.QFormLayout(copygrp)
+        self.copyModeCombo = qt.QComboBox()
+        for val, text in document.pageclipboard.copy_modes:
+            self.copyModeCombo.addItem(text, val)
+        idx = self.copyModeCombo.findData(
+            setdb.get('copy_picture_formats', 'both'))
+        self.copyModeCombo.setCurrentIndex(max(idx, 0))
+        self.copyModeCombo.setToolTip(_(
+            'What to put on the clipboard. If a program pastes the '
+            'bitmap when a vector picture is wanted, choose vector only.'))
+        form.addRow(_('Put on clipboard'), self.copyModeCombo)
+        self.copyDPISpin = qt.QSpinBox()
+        self.copyDPISpin.setRange(50, 2400)
+        self.copyDPISpin.setSingleStep(50)
+        self.copyDPISpin.setSuffix(_(' dpi'))
+        self.copyDPISpin.setValue(int(setdb.get('copy_picture_DPI', 300)))
+        form.addRow(_('Bitmap resolution'), self.copyDPISpin)
+        layout.addWidget(copygrp)
+
+        # export presets
+        presetgrp = qt.QGroupBox(_('Export presets'))
+        vlayout = qt.QVBoxLayout(presetgrp)
+        label = qt.QLabel(_(
+            'A preset sets the page size, file format and resolution '
+            'together from the export dialog. Leave the height empty to '
+            'keep the shape of the page. Sizes are given as 8.25cm, '
+            '3.25in, 83mm or 240pt.'))
+        label.setWordWrap(True)
+        vlayout.addWidget(label)
+        self.presetTable = qt.QTableWidget(0, len(self.columns))
+        self.presetTable.setHorizontalHeaderLabels([
+            _('Name'), _('Width'), _('Height'), _('Format'),
+            _('Resolution (dpi)')])
+        self.presetTable.horizontalHeader().setSectionResizeMode(
+            0, qt.QHeaderView.ResizeMode.Stretch)
+        self.presetTable.verticalHeader().hide()
+        self.presetTable.setSelectionBehavior(
+            qt.QAbstractItemView.SelectionBehavior.SelectRows)
+        vlayout.addWidget(self.presetTable)
+        hlayout = qt.QHBoxLayout()
+        for text, slot in (
+                (_('Add'), self.addClicked),
+                (_('Remove'), self.removeClicked),
+                (_('Restore defaults'), self.defaultsClicked)):
+            button = qt.QPushButton(text)
+            button.setAutoDefault(False)
+            button.clicked.connect(slot)
+            hlayout.addWidget(button)
+        hlayout.addStretch(1)
+        vlayout.addLayout(hlayout)
+        layout.addWidget(presetgrp)
+
+        self.setPresets(document.exportpresets.getPresets())
+
+    def setPresets(self, presets):
+        """Show the presets in the table."""
+        self.presetTable.setRowCount(0)
+        for preset in presets:
+            self.addRow(preset)
+
+    def addRow(self, preset):
+        """Add a preset to the end of the table."""
+        row = self.presetTable.rowCount()
+        self.presetTable.insertRow(row)
+        for col, key in enumerate(self.columns):
+            val = preset.get(key, '')
+            if key == 'dpi':
+                val = str(val) if val else ''
+            self.presetTable.setItem(row, col, qt.QTableWidgetItem(val))
+        return row
+
+    def addClicked(self):
+        row = self.addRow({
+            'name': _('New preset'), 'width': '8cm', 'height': '',
+            'format': 'png', 'dpi': 300})
+        self.presetTable.setCurrentCell(row, 0)
+        self.presetTable.editItem(self.presetTable.item(row, 0))
+
+    def removeClicked(self):
+        rows = sorted(
+            {idx.row() for idx in self.presetTable.selectedIndexes()},
+            reverse=True)
+        for row in rows:
+            self.presetTable.removeRow(row)
+
+    def defaultsClicked(self):
+        self.setPresets(document.exportpresets.default_presets)
+
+    def getPresets(self):
+        """Return the list of presets in the table (not validated)."""
+        out = []
+        for row in range(self.presetTable.rowCount()):
+            raw = {}
+            for col, key in enumerate(self.columns):
+                item = self.presetTable.item(row, col)
+                raw[key] = item.text() if item is not None else ''
+            if not any(v.strip() for v in raw.values()):
+                # ignore blank rows
+                continue
+            if raw['dpi'].strip() == '':
+                raw['dpi'] = 0
+            out.append(document.exportpresets.cleanPreset(raw))
+        return out
+
+    def validate(self):
+        """Return text of an error in the presets, or None."""
+        names = set()
+        for preset in self.getPresets():
+            err = document.exportpresets.validatePreset(preset)
+            if err:
+                return err
+            if preset['name'] in names:
+                return _('Two presets are called %s') % preset['name']
+            names.add(preset['name'])
+        return None
+
+    def save(self):
+        """Write the settings."""
+        setdb = setting.settingdb
+        setdb['copy_picture_formats'] = self.copyModeCombo.currentData()
+        setdb['copy_picture_DPI'] = self.copyDPISpin.value()
+        presets = self.getPresets()
+        defaults = [
+            document.exportpresets.cleanPreset(p)
+            for p in document.exportpresets.default_presets]
+        if presets == defaults:
+            # follow the shipped list while it is not edited
+            if document.exportpresets.SETTING_KEY in setdb:
+                del setdb[document.exportpresets.SETTING_KEY]
+        else:
+            document.exportpresets.setPresets(presets)
+
 class PreferencesDialog(VeuszDialog):
     """Preferences dialog."""
 
@@ -63,6 +208,10 @@ class PreferencesDialog(VeuszDialog):
         # for ease of use
         setdb = setting.settingdb
 
+        # copying pages as pictures and export presets
+        self.figureExportTab = FigureExportTab()
+        self.tabWidget.addTab(self.figureExportTab, _('Figure export'))
+
         # view settings
         self.antialiasCheck.setChecked( setdb['plot_antialias'] )
         self.englishCheck.setChecked( setdb['ui_english'] )
@@ -72,6 +221,7 @@ class PreferencesDialog(VeuszDialog):
             setdb['plot_updatepolicy'])
         self.intervalCombo.setCurrentIndex(index)
         self.threadSpinBox.setValue( setdb['plot_numthreads'] )
+        self.undoDepthSpinBox.setValue( setdb['undo_depth'] )
         self.translationEdit.setText( setdb['translation_file'] )
         self.translationBrowseButton.clicked.connect(
             self.translationBrowseClicked)
@@ -214,10 +364,21 @@ class PreferencesDialog(VeuszDialog):
             pixmap.fill(val)
             self.colorbutton[name].setIcon( qt.QIcon(pixmap) )
 
+    def showFigureExportTab(self):
+        """Bring the figure export tab to the front."""
+        self.tabWidget.setCurrentWidget(self.figureExportTab)
+
     def accept(self):
         """Keep settings if okay pressed."""
 
+        err = self.figureExportTab.validate()
+        if err:
+            self.showFigureExportTab()
+            qt.QMessageBox.warning(self, _("Error - Veusz"), err)
+            return
+
         qt.QDialog.accept(self)
+        self.figureExportTab.save()
 
         # view settings
         setdb = setting.settingdb
@@ -226,6 +387,7 @@ class PreferencesDialog(VeuszDialog):
         setdb['plot_antialias'] = self.antialiasCheck.isChecked()
         setdb['ui_english'] = self.englishCheck.isChecked()
         setdb['plot_numthreads'] = self.threadSpinBox.value()
+        setdb['undo_depth'] = self.undoDepthSpinBox.value()
         setdb['translation_file'] = self.translationEdit.text()
 
         # use cwd
