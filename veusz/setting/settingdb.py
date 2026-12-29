@@ -52,6 +52,9 @@ defaultValues = {
     'plot_antialias': True,
     'plot_numthreads': 2,
 
+    # number of operations kept in each document for undo
+    'undo_depth': 50,
+
     # recent files list
     'main_recentfiles': [],
 

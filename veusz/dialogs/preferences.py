@@ -221,6 +221,7 @@ class PreferencesDialog(VeuszDialog):
             setdb['plot_updatepolicy'])
         self.intervalCombo.setCurrentIndex(index)
         self.threadSpinBox.setValue( setdb['plot_numthreads'] )
+        self.undoDepthSpinBox.setValue( setdb['undo_depth'] )
         self.translationEdit.setText( setdb['translation_file'] )
         self.translationBrowseButton.clicked.connect(
             self.translationBrowseClicked)
@@ -386,6 +387,7 @@ class PreferencesDialog(VeuszDialog):
         setdb['plot_antialias'] = self.antialiasCheck.isChecked()
         setdb['ui_english'] = self.englishCheck.isChecked()
         setdb['plot_numthreads'] = self.threadSpinBox.value()
+        setdb['undo_depth'] = self.undoDepthSpinBox.value()
         setdb['translation_file'] = self.translationEdit.text()
 
         # use cwd
