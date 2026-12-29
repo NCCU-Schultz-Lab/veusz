@@ -37,7 +37,10 @@ def handlePlugin(mainwindow, doc, pluginkls):
     """Show plugin dialog or directly execute (if it takes no parameters)."""
 
     plugin = pluginkls()
-    if plugin.has_parameters:
+    if getattr(plugin, 'opens_window', False):
+        # plugin shows its own window rather than changing the document
+        plugin.openWindow(mainwindow)
+    elif plugin.has_parameters:
         d = PluginDialog(mainwindow, doc, plugin, pluginkls)
         mainwindow.showDialog(d)
     else:
