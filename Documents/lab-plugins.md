@@ -14,6 +14,9 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
+| `labheaders.py` | Header rows (names, units, comments) to dataset names, shared by the importers |
+| `labcsv.py` | Import plugin *Lab CSV* (see `lab-csv-import.md`) |
+| `labjcamp.py` | Import plugin *Lab JCAMP-DX* (see `lab-jcamp-import.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
