@@ -45,8 +45,10 @@ from .bar import BarPlotter
 from .polygon import Polygon
 from .vectorfield import VectorField
 from .boxplot import BoxPlot
+from .violin import Violin
 from .polar import Polar
 from .ternary import Ternary
+from .pie import Pie
 from .nonorthpoint import NonOrthPoint
 from .nonorthfunction import NonOrthFunction
 from .scene3d import Scene3D

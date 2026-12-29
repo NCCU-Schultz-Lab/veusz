@@ -31,6 +31,7 @@ from . import labcsv
 from . import labdeps
 from . import labtools
 from . import labimport
+from . import labstats
 
 from .field import *
 from .datasetplugin import *

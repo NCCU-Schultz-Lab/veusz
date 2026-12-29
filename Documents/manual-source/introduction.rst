@@ -218,12 +218,18 @@ The widget types include
       within a graph. Coordinates are either plotted using the axis or
       as fractions of the width and height of the containing widget.
    #. :command:`boxplot` - plot distribution of points in a dataset.
+   #. :command:`violin` - plot the distribution of points in one or
+      more datasets as smoothed density curves, optionally with a
+      small box plot or the points inside.
    #. :command:`polar` - plot polar data or functions. This is a
       non-orthogonal plot and is placed directly on the page rather
       than in a graph.
    #. :command:`ternary` - plot data of three variables which add up
       to 100 per cent.This is a non-orthogonal plot and is placed
       directly on the page rather than in a graph.
+   #. :command:`pie` - plot values as slices of a pie or doughnut
+      chart. This is placed directly on the page or in a grid rather
+      than in a graph.
 
 #. 3D widgets - 3D graphs can be created by adding a 3D scene widget
    (:command:`scene3d`) to a blank page, or by creating a new 3D

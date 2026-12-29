@@ -14,6 +14,7 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
+| `labstats.py` | Statistics tools (now: *Statistics table*, see `violin-pie-stats.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
