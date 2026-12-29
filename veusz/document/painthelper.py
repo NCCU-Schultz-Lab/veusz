@@ -102,6 +102,39 @@ class RecordPainter(PainterRoot):
     def __exit__(self, exc_type, exc_value, traceback):
         self.helper.widgetstack.pop()
 
+class EditableText:
+    """Information about a piece of text drawn from a setting, which
+    can be edited in place on the plot."""
+
+    def __init__(self, widget, setn, bounds, angle, font, listindex):
+        self.widget = widget
+        self.setn = setn
+        # bounding box in graph coordinates (x1, y1, x2, y2)
+        self.bounds = bounds
+        self.angle = angle
+        self.font = qt.QFont(font)
+        self.listindex = listindex
+
+    def getSetting(self):
+        """Return the setting holding the text."""
+        return self.widget.settings.get(self.setn)
+
+    def getText(self):
+        """Get the current text of the setting."""
+        val = self.getSetting().val
+        if self.listindex is not None:
+            return val[self.listindex]
+        return val
+
+    def makeNewValue(self, text):
+        """Return new value for setting given new text."""
+        if self.listindex is not None:
+            orig = self.getSetting().val
+            val = list(orig)
+            val[self.listindex] = text
+            return type(orig)(val)
+        return text
+
 class PaintHelper:
     """Helper used when painting widgets.
 
@@ -167,6 +200,10 @@ class PaintHelper:
 
         # to avoid overlapping text
         self.textrects = utils.RectangleOverlapTester()
+
+        # text drawn on the page which can be edited in place
+        # (list of EditableText, in drawing order)
+        self.editabletext = []
 
     @property
     def maxdim(self):
@@ -235,6 +272,34 @@ class PaintHelper:
             return self.states[(widget,0)].cgis
         except KeyError:
             return None
+
+    def registerEditableText(self, widget, setn, renderer, font,
+                             listindex=None):
+        """Record that text from a setting was drawn by renderer.
+
+        This allows the user to double click the text on the plot to
+        edit it in place.
+
+        widget: widget which drew the text
+        setn: name of setting (relative to widget settings) holding text
+        renderer: utils.Renderer used to draw the text (after any moves)
+        font: QFont used for drawing
+        listindex: if the setting is a list, the index of the item
+        """
+        self.editabletext.append(EditableText(
+            widget, setn, list(renderer.getBounds()), renderer.angle,
+            font, listindex))
+
+    def editableTextAtPoint(self, x, y):
+        """Return EditableText drawn at graph coordinates x, y, or None.
+
+        The text drawn last (on top) is preferred.
+        """
+        for et in reversed(self.editabletext):
+            b = et.bounds
+            if b[0] <= x <= b[2] and b[1] <= y <= b[3]:
+                return et
+        return None
 
     def renderToPainter(self, painter):
         """Render saved output to painter.

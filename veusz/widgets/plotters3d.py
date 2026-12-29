@@ -84,6 +84,11 @@ class GenericPlotter3D(widget.Widget):
         """Get key entry."""
         return self.settings.key
 
+    def getKeyTextSetting(self, number):
+        """Return (setting name, list index or None) for the setting
+        holding key entry number, or None if it cannot be edited."""
+        return ('key', None)
+
     def drawKeySymbol(self, number, painter, x, y, width, height):
         """Draw the plot symbol and/or line at (x,y) in a box width*height.
 

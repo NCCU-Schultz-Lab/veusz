@@ -509,9 +509,11 @@ class Key(widget.Widget):
         # center and draw the title
         if s.title:
             xpos = x + (totalwidth-titlewidth)/2
-            utils.Renderer(
+            r = utils.Renderer(
                 painter, titlefont, xpos, y, s.title,
-                alignvert=1, doc=self.document).render()
+                alignvert=1, doc=self.document)
+            r.render()
+            phelper.registerEditableText(self, 'title', r, titlefont)
             y += titleheight
 
         # centres key below title
@@ -550,12 +552,19 @@ class Key(widget.Widget):
                     lx = xpos + height + symbolwidth
                     alignx = -1
 
-                utils.Renderer(
+                r = utils.Renderer(
                     painter, font,
                     lx, ypos,
                     plotter.getKeyText(num),
                     alignx, 1,
-                    doc=self.document).render()
+                    doc=self.document)
+                r.render()
+
+                # allow key text to be edited in place
+                keysetn = plotter.getKeyTextSetting(num)
+                if keysetn is not None:
+                    phelper.registerEditableText(
+                        plotter, keysetn[0], r, font, listindex=keysetn[1])
 
         phelper.setControlGraph(
             self,

@@ -195,6 +195,76 @@ class RenderThread( qt.QThread ):
                 sys.stderr.write(_("Error in rendering thread\n"))
                 traceback.print_exc(file=sys.stderr)
 
+class InPlaceTextEdit(qt.QLineEdit):
+    """Line edit shown over the plot to edit text in place.
+
+    Enter or losing focus commits the text, Escape cancels.
+    """
+
+    sigCommit = qt.pyqtSignal(str)
+    sigCancel = qt.pyqtSignal()
+
+    def __init__(self, parent):
+        qt.QLineEdit.__init__(self, parent)
+        self.finished = False
+        self.setToolTip(_(
+            'Enter or click away to apply, Escape to cancel.\n'
+            'Text markup such as x^{2}, \\alpha and \\textbf{bold} '
+            'can be used.'))
+
+    def placeAround(self, centre, minwidth):
+        """Keep the editor centred on centre (a QPoint in the parent),
+        growing it to fit the text as it is typed."""
+        self.centre = centre
+        self.minwidth = minwidth
+        self.textChanged.connect(self._updateGeometry)
+        self._updateGeometry()
+
+    def _updateGeometry(self):
+        fm = self.fontMetrics()
+        parent = self.parentWidget()
+        width = max(
+            self.minwidth,
+            fm.horizontalAdvance(self.text()) + 4*fm.averageCharWidth())
+        width = min(width, max(parent.width()-4, 50))
+        height = self.sizeHint().height()
+        # keep the editor inside the window
+        x = self.centre.x() - width//2
+        y = self.centre.y() - height//2
+        x = max(2, min(x, parent.width()-width-2))
+        y = max(2, min(y, parent.height()-height-2))
+        self.setGeometry(x, y, width, height)
+
+    def keyPressEvent(self, event):
+        k = event.key()
+        if k in (qt.Qt.Key.Key_Return, qt.Qt.Key.Key_Enter):
+            event.accept()
+            self.finish(True)
+        elif k == qt.Qt.Key.Key_Escape:
+            event.accept()
+            self.finish(False)
+        else:
+            qt.QLineEdit.keyPressEvent(self, event)
+
+    def focusOutEvent(self, event):
+        qt.QLineEdit.focusOutEvent(self, event)
+        # ignore focus going to popups (e.g. the context menu) or
+        # another window being activated
+        if event.reason() not in (
+                qt.Qt.FocusReason.PopupFocusReason,
+                qt.Qt.FocusReason.ActiveWindowFocusReason):
+            self.finish(True)
+
+    def finish(self, commit):
+        """Finish editing, committing or cancelling. Only acts once."""
+        if self.finished:
+            return
+        self.finished = True
+        if commit:
+            self.sigCommit.emit(self.text())
+        else:
+            self.sigCancel.emit()
+
 class ControlGraphRoot(qt.QGraphicsItem):
     """Control graph items are connected to this root item.
     We don't use a group here as it would swallow parent events."""
@@ -292,6 +362,12 @@ class PlotWindow( qt.QGraphicsView ):
         self.zoomfactor = 1.
         self.pagenumber = 0
         self.ignoreclick = False
+
+        # in-place text editing: editor widget and text being edited
+        self.textedit = None
+        self.texteditinfo = None
+        # text double clicked, which is edited when mouse released
+        self.pendingtextedit = None
 
         # for rendering plots in separate threads
         self.rendercontrol = RenderControl(self)
@@ -861,12 +937,44 @@ class PlotWindow( qt.QGraphicsView ):
             # drag the picker around
             self.doPick(event.pos())
 
+    def mouseDoubleClickEvent(self, event):
+        """Double clicking on text (axis labels, text labels, key
+        entries and titles) edits it in place."""
+
+        if (self.painthelper is not None and
+                self.clickmode == 'select' and
+                event.button() == qt.Qt.MouseButton.LeftButton):
+            pos = self.mapToScene(event.pos())
+            scale = self.painthelper.cgscale
+            info = self.painthelper.editableTextAtPoint(
+                pos.x()/scale, pos.y()/scale)
+            if info is not None:
+                event.accept()
+                self.scrolltimer.stop()
+                self.currentclickmode = None
+                # start editing when the button is released, so that
+                # the release does not steal focus from the editor
+                self.pendingtextedit = info
+                self.sigWidgetClicked.emit(info.widget, 'new')
+                return
+
+        qt.QGraphicsView.mouseDoubleClickEvent(self, event)
+
     def mouseReleaseEvent(self, event):
         """If the mouse button is released, check whether the mouse
         clicked on a widget, and emit a sigWidgetClicked(widget,mode)."""
 
         qt.QGraphicsView.mouseReleaseEvent(self, event)
         if self.painthelper is None:
+            return
+
+        if self.pendingtextedit is not None:
+            event.accept()
+            info = self.pendingtextedit
+            self.pendingtextedit = None
+            # wait for the selection change to update the other
+            # windows, which can move the focus
+            qt.QTimer.singleShot(0, lambda: self.startTextEdit(info))
             return
 
         if event.button() == qt.Qt.MouseButton.LeftButton and not self.ignoreclick:
@@ -895,6 +1003,96 @@ class PlotWindow( qt.QGraphicsView ):
                 self.doGraphRecenterOnPoint(event.pos())
             elif self.currentclickmode == 'graphreset':
                 self.doGraphReset(event.pos())
+
+    def startTextEdit(self, info):
+        """Show an editor over the text given by EditableText info."""
+
+        self.finishTextEdit(True)
+        if self.painthelper is None:
+            return
+        try:
+            text = info.getText()
+        except Exception:
+            return
+        if not isinstance(text, str):
+            return
+
+        scale = self.painthelper.cgscale
+        b = info.bounds
+        tl = self.mapFromScene(qt.QPointF(b[0]*scale, b[1]*scale))
+        br = self.mapFromScene(qt.QPointF(b[2]*scale, b[3]*scale))
+        textrect = qt.QRect(tl, br).normalized()
+
+        # editor uses the same font as the plot, at the current zoom
+        font = qt.QFont(info.font)
+        pixsize = info.font.pointSizeF() * self.painthelper.pixperpt * scale
+        font.setPixelSize(max(9, int(round(pixsize))))
+
+        editor = InPlaceTextEdit(self.viewport())
+        editor.setFont(font)
+        editor.setText(text)
+        editor.setAlignment(qt.Qt.AlignmentFlag.AlignCenter)
+
+        # text may be rotated (e.g. vertical axis labels), but the
+        # editor is always horizontal, centred on the text
+        fm = qt.QFontMetrics(font)
+        rotated = abs(info.angle % 180 - 90) < 45
+        textlen = textrect.height() if rotated else textrect.width()
+        minwidth = max(textlen, 8*fm.averageCharWidth()) + \
+            4*fm.averageCharWidth()
+        editor.placeAround(textrect.center(), minwidth)
+
+        editor.sigCommit.connect(self.slotTextEditCommit)
+        editor.sigCancel.connect(self.slotTextEditCancel)
+
+        self.textedit = editor
+        self.texteditinfo = info
+        editor.show()
+        editor.selectAll()
+        self.window().activateWindow()
+        editor.setFocus(qt.Qt.FocusReason.MouseFocusReason)
+
+    def finishTextEdit(self, commit):
+        """Close any open in-place text editor."""
+        if self.textedit is not None:
+            self.textedit.finish(commit)
+
+    def _closeTextEdit(self):
+        editor = self.textedit
+        self.textedit = None
+        self.texteditinfo = None
+        if editor is not None:
+            editor.hide()
+            editor.deleteLater()
+
+    def slotTextEditCommit(self, text):
+        """Apply the edited text to the document (undoably)."""
+        info = self.texteditinfo
+        self._closeTextEdit()
+        if info is None:
+            return
+        try:
+            oldtext = info.getText()
+            if text == oldtext:
+                return
+            op = document.OperationSettingSet(
+                info.getSetting(), info.makeNewValue(text))
+            op.descr = _('edit text')
+            self.document.applyOperation(op)
+        except Exception:
+            # the widget may have been deleted while editing
+            return
+        self.setFocus(qt.Qt.FocusReason.OtherFocusReason)
+
+    def slotTextEditCancel(self):
+        """Close the editor without changing anything."""
+        self._closeTextEdit()
+        self.setFocus(qt.Qt.FocusReason.OtherFocusReason)
+
+    def scrollContentsBy(self, dx, dy):
+        """Commit any text being edited, as the plot moves under it."""
+        self.finishTextEdit(True)
+        qt.QGraphicsView.scrollContentsBy(self, dx, dy)
 
     def keyPressEvent(self, event):
         """Keypad motion moves the picker if it has focus"""
@@ -1013,6 +1211,9 @@ class PlotWindow( qt.QGraphicsView ):
 
     def setPageNumber(self, pageno):
         """Move the the selected page."""
+
+        if pageno != self.pagenumber:
+            self.finishTextEdit(True)
 
         # we don't need to do anything
         if ( self.pagenumber == pageno and
@@ -1238,6 +1439,7 @@ class PlotWindow( qt.QGraphicsView ):
 
     def setZoomFactor(self, zoomfactor):
         """Set the zoom factor of the window."""
+        self.finishTextEdit(True)
         zoomfactor = max(0.05, min(20, zoomfactor))
         self.zoomfactor = float(zoomfactor)
         self.checkPlotUpdate()
