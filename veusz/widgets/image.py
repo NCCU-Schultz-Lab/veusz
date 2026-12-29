@@ -1,5 +1,6 @@
 #    Copyright (C) 2005 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -134,6 +135,9 @@ def cropGridImageToBox(image, gridx, gridy, posn):
         trimEdge(gridy, posn[1], posn[3])
 
     return gridx, gridy, image
+
+# largest number of cells which are given labels
+MAX_CELL_LABELS = 10000
 
 class CellLabels(setting.Text):
     """Settings for labelling cells with values."""
@@ -510,6 +514,16 @@ class Image(plotters.GenericPlotter):
         vals = N.asarray(data.data, dtype=N.float64)
         if vals.ndim != 2 or vals.size == 0:
             return
+        if vals.size > MAX_CELL_LABELS:
+            # one label per cell would take far too long to draw
+            if not getattr(self, '_warnedcells', False):
+                self._warnedcells = True
+                d.log(_(
+                    "Image '%s' has %i cells: cell labels are only drawn "
+                    "for images of up to %i cells") % (
+                        self.name, vals.size, MAX_CELL_LABELS))
+            return
+        self._warnedcells = False
         ny, nx = vals.shape
         xc, yc = data.getPixelCentres()
         xc = N.broadcast_to(N.asarray(xc, dtype=N.float64), (nx,))

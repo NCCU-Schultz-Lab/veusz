@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -77,6 +77,8 @@ class DataExportDialog(VeuszDialog):
         idx = self.errorcombo.findData(
             setting.settingdb.get('dataexport_errorstyle', 'names'))
         self.errorcombo.setCurrentIndex(max(idx, 0))
+        self.protectcheck.setChecked(
+            bool(setting.settingdb.get('dataexport_protect', False)))
 
         self.savebutton = self.buttonBox.button(
             qt.QDialogButtonBox.StandardButton.Save)
@@ -107,7 +109,7 @@ class DataExportDialog(VeuszDialog):
         """Show message in dialog."""
         self.statuslabel.setText(text)
 
-    def exportTo(self, filename, datasets, fmt, errorstyle):
+    def exportTo(self, filename, datasets, fmt, errorstyle, protect=False):
         """Write the datasets, showing the result in the dialog.
         Returns list of files written, or None if failed."""
         try:
@@ -116,7 +118,8 @@ class DataExportDialog(VeuszDialog):
             try:
                 files = dataexport.exportDatasets(
                     self.document, filename, datasetnames=datasets,
-                    format=fmt, errorstyle=errorstyle)
+                    format=fmt, errorstyle=errorstyle,
+                    protectformulas=protect)
             finally:
                 qt.QApplication.restoreOverrideCursor()
         except dataexport.DataExportError as e:
@@ -162,6 +165,24 @@ class DataExportDialog(VeuszDialog):
         if not filename:
             return
 
+        # the file dialog asked about the main file only: check the
+        # extra files that 2D datasets go to as well
+        extra = [
+            f for f in dataexport.outputFilenames(
+                self.document, filename, datasets, fmt)[1:]
+            if os.path.exists(f)]
+        if extra:
+            answer = qt.QMessageBox.question(
+                self, _('Replace files? - Veusz'),
+                _('These files already exist and will be replaced:\n\n%s'
+                  '\n\nReplace them?') % '\n'.join(
+                      os.path.basename(f) for f in extra))
+            if answer != qt.QMessageBox.StandardButton.Yes:
+                self.updateStatus(_('Export cancelled'))
+                return
+
+        protect = self.protectcheck.isChecked()
         setting.settingdb['dataexport_format'] = fmt
         setting.settingdb['dataexport_errorstyle'] = errorstyle
-        self.exportTo(filename, datasets, fmt, errorstyle)
+        setting.settingdb['dataexport_protect'] = protect
+        self.exportTo(filename, datasets, fmt, errorstyle, protect)

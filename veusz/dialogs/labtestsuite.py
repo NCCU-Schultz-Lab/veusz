@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -34,6 +34,7 @@ def _(text, disambiguation=None, context='LabTestSuite'):
 
 STATUS_COLOURS = {
     'passed': '#1a7f37', 'failed': '#b42318', 'broken': '#b42318',
+    'timedout': '#b42318',
     'running': '#1f5fbf', 'stopped': '#8a6d00',
 }
 
@@ -58,6 +59,11 @@ class TestSuiteDialog(qt.QDialog):
         self.stopping = False
         self.buffer = b''
         self.timer = qt.QElapsedTimer()
+        # stops a test file which runs for too long
+        self.limittimer = qt.QTimer(self)
+        self.limittimer.setSingleShot(True)
+        self.limittimer.timeout.connect(self.slotTimeLimit)
+        self.timedout = False
         self.times = {}
 
         self.makeWidgets()
@@ -235,7 +241,7 @@ class TestSuiteDialog(qt.QDialog):
         have = bool(self.run.suites)
         self.runButton.setEnabled(have and not running)
         self.rerunButton.setEnabled(not running and any(
-            s.status in ('failed', 'broken') for s in self.run.suites))
+            s.status in ('failed', 'broken', 'timedout') for s in self.run.suites))
         self.stopButton.setEnabled(running)
         self.tickButton.setEnabled(have and not running)
         self.copyButton.setEnabled(bool(self.run.finished()))
@@ -246,7 +252,7 @@ class TestSuiteDialog(qt.QDialog):
 
     def slotRerun(self):
         suites = [s for s in self.run.suites
-                  if s.status in ('failed', 'broken')]
+                  if s.status in ('failed', 'broken', 'timedout')]
         for s in self.run.suites:
             self.items[s.filename].setCheckState(
                 0, qt.Qt.CheckState.Checked if s in suites
@@ -298,6 +304,8 @@ class TestSuiteDialog(qt.QDialog):
 
         cmd = self.run.command(suite, self.python)
         self.timer.start()
+        self.timedout = False
+        self.limittimer.start(int(suite.timeLimit() * 1000))
         proc.start(cmd[0], cmd[1:])
 
     def slotRead(self):
@@ -332,10 +340,19 @@ class TestSuiteDialog(qt.QDialog):
             self.current.output.append(_('The test program crashed.'))
         self.endCurrent(exitcode)
 
+    def slotTimeLimit(self):
+        """The current test file has run for too long: stop it."""
+        if self.proc is not None and self.current is not None:
+            self.timedout = True
+            self.proc.kill()
+
     def endCurrent(self, exitcode):
         suite = self.current
+        self.limittimer.stop()
         self.times[suite.filename] = self.timer.elapsed() / 1000.
-        self.run.finish(suite, exitcode, stopped=self.stopping)
+        self.run.finish(
+            suite, exitcode, stopped=self.stopping, timedout=self.timedout)
+        self.timedout = False
         self.updateItem(suite)
         self.progress.setValue(self.progress.value() + 1)
         self.updateReport()
@@ -352,6 +369,7 @@ class TestSuiteDialog(qt.QDialog):
 
     def stopNow(self):
         """Stop at once, e.g. when the window closes."""
+        self.limittimer.stop()
         self.queue = []
         self.stopping = True
         if self.proc is not None:

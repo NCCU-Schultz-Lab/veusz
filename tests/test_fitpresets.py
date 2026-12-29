@@ -408,6 +408,20 @@ class PresetFitTest(DocTest):
             path = '/page1/graph1/fit1/' + name
             self.assertEqual(ci2.Get(path), self.ci.Get(path), name)
 
+class VoigtEverywhereTest(DocTest):
+    """voigt_profile() works outside the fit widget too."""
+
+    @unittest.skipIf(not havescipy, 'needs scipy')
+    def testFunctionWidget(self):
+        self.ci.Add('function', name='f1',
+                    function='voigt_profile(x-1, 0.5, 0.3)')
+        self.ci.SetDataExpression(
+            'v', 'voigt_profile(linspace(-1, 1, 3), 0.5, 0.3)')
+        v = self.doc.data['v'].data
+        self.assertEqual(len(v), 3)
+        self.assertAlmostEqual(v[0], v[2])
+        self.assertGreater(v[1], v[0])
+
 class BoundsTest(DocTest):
     """Done-when: a bounded parameter stays inside its bounds; a fixed
     one does not move."""
@@ -437,6 +451,19 @@ class BoundsTest(DocTest):
                 self.assertAlmostEqual(values['w'], 9., delta=0.05)
                 self.assertAlmostEqual(values['xc'], 455., delta=0.5)
                 self.assertEqual(self.ci.Get('fit1/dof'), 200-4)
+
+    def testReportMarksParameterAtBound(self):
+        for fitter in fitterNames():
+            with self.subTest(fitter=fitter):
+                self.preset('Gaussian')
+                self.ci.Set('fit1/bounds', {'w': {'min': 2., 'max': 9.}})
+                with Fitters(fitter):
+                    self.runFit()
+                res = self.fit.getFitResult()
+                self.assertEqual(res.get('atbound'), ['w'])
+                report = self.fit.getFitReport()
+                self.assertIn('w *', report)
+                self.assertIn('not meaningful', report)
 
     def testInactiveBoundsGiveFreeAnswer(self):
         """Wide limits do not change the answer."""

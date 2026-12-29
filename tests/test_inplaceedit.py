@@ -110,6 +110,25 @@ class InPlaceEditTest(unittest.TestCase):
                          r'Absorbance \alpha_{max}')
         process()
 
+    def testDeletedWhileEditing(self):
+        """Committing after the widget was deleted changes nothing and
+        adds no undo step."""
+        self.openEditor('/page1/graph1/label1', 'label')
+        info = self.pw.texteditinfo
+        label = self.doc.resolveWidgetPath(None, '/page1/graph1/label1')
+        self.doc.applyOperation(document.OperationWidgetDelete(label))
+        self.assertFalse(info.isAlive(self.doc))
+        nundo = len(self.doc.historyundo)
+        self.pw.slotTextEditCommit('changed')
+        process()
+        self.assertEqual(len(self.doc.historyundo), nundo)
+        self.assertEqual(label.settings.label, 'Note')
+        self.doc.undoOperation()   # put the label back
+        self.pw.actionForceUpdate()
+        process(5)
+        self.assertTrue(self.find('/page1/graph1/label1', 'label')
+                        .isAlive(self.doc))
+
     def testEscapeCancels(self):
         ed = self.openEditor('/page1/graph1/x', 'label')
         ed.setText('changed')

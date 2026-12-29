@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -190,21 +190,33 @@ def _numToText(v):
         t = t[:-2]
     return t
 
-def _cellToText(c):
+# a text cell starting with one of these is taken as a formula by
+# spreadsheet programs
+_FORMULA_START = ('=', '+', '-', '@')
+
+def _protectText(c):
+    """Stop text being read as a formula by a spreadsheet program, by
+    putting an apostrophe in front (labels made only of + and -, such
+    as error column names, are left alone)."""
+    if c.startswith(_FORMULA_START) and c.strip('+-'):
+        return "'" + c
+    return c
+
+def _cellToText(c, protect=False):
     if c is None:
         return ''
     if isinstance(c, float):
         return _numToText(c)
     if isinstance(c, datetime.datetime):
         return c.isoformat()
-    return c
+    return _protectText(c) if protect else c
 
-def _writeText(filename, rows, delimiter, encoding):
+def _writeText(filename, rows, delimiter, encoding, protect=False):
     """Write rows of cells to a delimited text file."""
     with open(filename, 'w', newline='', encoding=encoding) as f:
         writer = csv.writer(f, delimiter=delimiter, lineterminator='\n')
         for row in rows:
-            writer.writerow([_cellToText(c) for c in row])
+            writer.writerow([_cellToText(c, protect) for c in row])
 
 def _fileSafe(name):
     """Make a dataset name safe to use as part of a filename."""
@@ -233,21 +245,60 @@ def _xlsxCell(c):
     return c
 
 def _writeXLSX(filename, tables):
-    """Write (title, rows) tables to sheets of a workbook."""
+    """Write (title, rows) tables to sheets of a workbook.
+
+    Text is always written as text, never as a formula, even if it
+    starts with "=".
+    """
     import openpyxl
+    from openpyxl.cell import WriteOnlyCell
 
     wb = openpyxl.Workbook(write_only=True)
     used = set()
     for title, rows in tables:
         ws = wb.create_sheet(_sheetTitle(title, used))
         for row in rows:
-            ws.append([_xlsxCell(c) for c in row])
+            out = []
+            for c in row:
+                c = _xlsxCell(c)
+                if isinstance(c, str):
+                    cell = WriteOnlyCell(ws, value=c)
+                    cell.data_type = 's'
+                    c = cell
+                out.append(c)
+            ws.append(out)
     wb.save(filename)
+
+def outputFilenames(doc, filename, datasetnames, format):
+    """Names of the files exportDatasets writes for these datasets.
+
+    For csv and tsv, 2D datasets exported together with other datasets
+    each go to an extra file named after the dataset.
+    """
+    if format == 'xlsx':
+        return [filename]
+    names1d = [n for n in datasetnames if doc.data[n].dimensions == 1]
+    names2d = [n for n in datasetnames if doc.data[n].dimensions == 2]
+    if len(names2d) + (1 if names1d else 0) <= 1:
+        return [filename]
+    root, ext = os.path.splitext(filename)
+    outfiles = []
+    if names1d:
+        outfiles.append(filename)
+    for name in names2d:
+        out = '%s_%s%s' % (root, _fileSafe(name), ext)
+        idx = 2
+        while out in outfiles:
+            out = '%s_%s_%i%s' % (root, _fileSafe(name), idx, ext)
+            idx += 1
+        outfiles.append(out)
+    return outfiles
 
 ##############################################################################
 
 def exportDatasets(doc, filename, datasetnames=None, format=None,
-                   errorstyle='names', encoding='utf-8'):
+                   errorstyle='names', encoding='utf-8',
+                   protectformulas=False):
     """Write datasets from the document to a data file.
 
     doc: document
@@ -261,6 +312,10 @@ def exportDatasets(doc, filename, datasetnames=None, format=None,
       "name err", "name +err" and "name -err", or 'veusz' for "+-", "+"
       and "-" as read by the standard CSV import
     encoding: text encoding of CSV and TSV files
+    protectformulas: in CSV and TSV files, put an apostrophe before
+      text starting with =, +, - or @, so spreadsheet programs do not
+      run it as a formula (text in xlsx files is always stored as
+      text)
 
     Returns the list of filenames written.
     """
@@ -318,25 +373,10 @@ def exportDatasets(doc, filename, datasetnames=None, format=None,
             return [filename]
 
         delimiter = ',' if format == 'csv' else '\t'
-        if len(tables) == 1:
-            outfiles = [filename]
-        else:
-            # one file per table: 1D datasets go to the filename
-            # given and each 2D dataset to a file named after it
-            root, ext = os.path.splitext(filename)
-            outfiles = []
-            if names1d:
-                outfiles.append(filename)
-            for name in names2d:
-                out = '%s_%s%s' % (root, _fileSafe(name), ext)
-                idx = 2
-                while out in outfiles:
-                    out = '%s_%s_%i%s' % (root, _fileSafe(name), idx, ext)
-                    idx += 1
-                outfiles.append(out)
-
+        outfiles = outputFilenames(doc, filename, datasetnames, format)
         for out, (title, rows) in zip(outfiles, tables):
-            _writeText(out, rows, delimiter, encoding)
+            _writeText(out, rows, delimiter, encoding,
+                       protect=protectformulas)
         return outfiles
     except (EnvironmentError, UnicodeError, LookupError) as e:
         raise DataExportError(

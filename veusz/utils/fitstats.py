@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -387,14 +387,21 @@ def formatReport(result):
     rows = [('Parameter', 'Value', 'Std. error',
              '%s CI low' % level, '%s CI high' % level)]
     fixed = result.get('fixed', ())
+    atbound = result.get('atbound', ())
     for n, v, e, (lo, hi) in zip(
             result['names'], result['values'], result['errors'],
             confidenceIntervals(result)):
         if n in fixed:
             rows.append((n, _fmt(v, 8), '(fixed)', '', ''))
+        elif n in atbound:
+            rows.append((n + ' *', _fmt(v, 8), _fmt(e, 5), '', ''))
         else:
             rows.append((n, _fmt(v, 8), _fmt(e, 5), _fmt(lo, 8), _fmt(hi, 8)))
     lines += _table(rows)
+    if any(n in atbound for n in result['names']):
+        lines.append(
+            '* At one of its bounds: the standard error and interval '
+            'are not meaningful.')
     lines.append('')
 
     lines += _table([(l+':', v) for l, v in statisticsRows(result)])
@@ -441,6 +448,8 @@ def reportTable(result):
             confidenceIntervals(result)):
         if n in result.get('fixed', ()):
             rows.append([n, repr(v), 'fixed', '', ''])
+        elif n in result.get('atbound', ()):
+            rows.append([n, repr(v), repr(e), 'at bound', 'at bound'])
         else:
             rows.append([n, repr(v), repr(e), repr(lo), repr(hi)])
     rows.append([])

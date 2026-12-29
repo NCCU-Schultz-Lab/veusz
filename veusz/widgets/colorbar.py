@@ -1,5 +1,6 @@
 #    Copyright (C) 2007 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -188,8 +189,32 @@ class ColorBar(axis.Axis):
         # override axis naming of x and y
         return widget.Widget.chooseName(self)
 
-    # mode for non-linear colorbar axes, or None
-    _cbscale = None
+    def _computeScale(self):
+        """(mode, centre, linear width) for a non-linear colorbar axis,
+        or None, from the current settings of the image widget."""
+        imgwidget = self.settings.get('widgetName').findWidget()
+        if imgwidget is None or not hasattr(
+                imgwidget, 'getColorbarParameters'):
+            return None
+        axisscale = imgwidget.getColorbarParameters()[2]
+        if axisscale not in _nonlinear_scalings:
+            return None
+        ims = imgwidget.settings
+        return (
+            axisscale,
+            getattr(ims, 'scaleCentre', 0.),
+            getattr(ims, 'scaleLinWidth', 1.))
+
+    @property
+    def _cbscale(self):
+        """Mode for non-linear colorbar axes, or None. Worked out from
+        the image widget whenever asked for, so it is right even before
+        the colorbar is first drawn."""
+        cs = self.document.changeset if self.document is not None else None
+        cache = getattr(self, '_cbscalecache', None)
+        if cache is None or cache[0] != cs or cs is None:
+            cache = self._cbscalecache = (cs, self._computeScale())
+        return cache[1]
 
     def isLinear(self):
         return self._cbscale is None and axis.Axis.isLinear(self)
@@ -341,14 +366,6 @@ class ColorBar(axis.Axis):
 
             cmap = self.document.evaluate.getColormap(cmapname, invert)
 
-            # use non-linear axis for these scalings
-            if axisscale in _nonlinear_scalings:
-                self._cbscale = (
-                    axisscale, extras.get('centre', 0.),
-                    extras.get('linwidth', 1.))
-            else:
-                self._cbscale = None
-
             if extras.get('bands'):
                 # discrete bands are drawn below
                 img = None
@@ -367,7 +384,6 @@ class ColorBar(axis.Axis):
             # couldn't find widget
             minval, maxval, axisscale = 0., 1., 'linear'
             img = None
-            self._cbscale = None
 
         s.get('log').setSilent(axisscale == 'log')
         self.setAutoRange([minval, maxval])

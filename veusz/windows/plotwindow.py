@@ -3,6 +3,7 @@
 
 #    Copyright (C) 2004 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -1010,9 +1011,12 @@ class PlotWindow( qt.QGraphicsView ):
         self.finishTextEdit(True)
         if self.painthelper is None:
             return
+        if not info.isAlive(self.document):
+            return
         try:
             text = info.getText()
-        except Exception:
+        except (KeyError, IndexError, TypeError):
+            # e.g. a list setting which is shorter than when drawn
             return
         if not isinstance(text, str):
             return
@@ -1069,19 +1073,20 @@ class PlotWindow( qt.QGraphicsView ):
         """Apply the edited text to the document (undoably)."""
         info = self.texteditinfo
         self._closeTextEdit()
-        if info is None:
+        if info is None or not info.isAlive(self.document):
+            # the widget was deleted while its text was edited
             return
         try:
             oldtext = info.getText()
-            if text == oldtext:
-                return
-            op = document.OperationSettingSet(
-                info.getSetting(), info.makeNewValue(text))
-            op.descr = _('edit text')
-            self.document.applyOperation(op)
-        except Exception:
-            # the widget may have been deleted while editing
+        except (KeyError, IndexError, TypeError):
+            # e.g. a list setting which became shorter while editing
             return
+        if text == oldtext:
+            return
+        op = document.OperationSettingSet(
+            info.getSetting(), info.makeNewValue(text))
+        op.descr = _('edit text')
+        self.document.applyOperation(op)
         self.setFocus(qt.Qt.FocusReason.OtherFocusReason)
 
     def slotTextEditCancel(self):

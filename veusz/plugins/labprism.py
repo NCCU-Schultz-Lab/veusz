@@ -34,7 +34,6 @@ Excluded values (shown in blue italics in Prism) become NaN, unless the
 option to keep them is chosen.
 """
 
-import math
 import xml.etree.ElementTree as ET
 
 import numpy as N
@@ -110,8 +109,21 @@ def _readColumn(el):
 def readTables(source):
     """Read the data tables of a .pzfx file (a filename or file
     object). Returns a list of Table objects."""
+    if hasattr(source, 'read'):
+        raw = source.read()
+    else:
+        with open(source, 'rb') as f:
+            raw = f.read()
+    if isinstance(raw, str):
+        raw = raw.encode('utf-8')
+    # .pzfx files have no document type declaration; refusing one stops
+    # entity definitions which expand to huge amounts of text
+    if b'<!DOCTYPE' in raw[:4096].upper() or b'<!ENTITY' in raw.upper():
+        raise ImportPluginException(
+            'Not a readable .pzfx file: it declares a document type or '
+            'entities, which Prism files never do')
     try:
-        root = ET.parse(source).getroot()
+        root = ET.fromstring(raw)
     except ET.ParseError as e:
         raise ImportPluginException('Not a readable .pzfx file: %s' % e)
 

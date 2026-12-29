@@ -131,9 +131,34 @@ def formatFromMime(mimedata):
         fmt = json.loads(bytes(mimedata.data(formatmime)).decode('utf-8'))
     except ValueError:
         return None
-    if not isinstance(fmt, dict) or 'widgettype' not in fmt:
+    if not _validFormat(fmt):
         return None
     return fmt
+
+def _validFormat(fmt):
+    """Does fmt (from the clipboard, so from anywhere) have the shape
+    collectFormat gives, so pasting it cannot fail part way?"""
+    if not isinstance(fmt, dict):
+        return False
+    if not isinstance(fmt.get('widgettype'), str):
+        return False
+    if not isinstance(fmt.get('name', ''), str):
+        return False
+    settings = fmt.get('settings')
+    if not isinstance(settings, dict):
+        return False
+    for relpath, enc in settings.items():
+        if not isinstance(relpath, str) or not isinstance(enc, dict):
+            return False
+        if 'ref' in enc:
+            if 'value' not in enc:
+                return False
+        elif not isinstance(enc.get('val'), str):
+            return False
+    children = fmt.get('children')
+    if not isinstance(children, list):
+        return False
+    return all(_validFormat(c) for c in children)
 
 def getClipboardFormat():
     """Return format dict on the clipboard, or None."""

@@ -44,6 +44,7 @@ below is plain Python plus numpy, so it can be tested without Qt.
 import codecs
 import csv
 import math
+import os
 import re
 from collections import Counter
 
@@ -439,6 +440,7 @@ class Column:
         self.kind = None          # 'numeric', 'date', 'text' or 'empty'
         self.data = None
         self.serr = self.perr = self.nerr = None
+        self.nbad = 0             # non-numeric cells read as NaN
         self.errorfor = None      # Column whose error this column is
         self.errkind = None       # 'serr', 'perr' or 'nerr'
 
@@ -451,29 +453,39 @@ def typeColumn(cells, decimal, dates=True, text=True):
     Returns (kind, values): kind is 'numeric' (numpy array), 'date'
     (numpy array of Veusz date values), 'text' (list of str) or
     'empty'."""
+    kind, vals, nbad = typeColumnCount(
+        cells, decimal, dates=dates, text=text)
+    return kind, vals
+
+def typeColumnCount(cells, decimal, dates=True, text=True):
+    """As typeColumn, but returns (kind, values, nbad), where nbad is
+    the number of cells of a numeric column which are not numbers or
+    missing values (and so are read as NaN)."""
     present = [c for c in cells if not isMissing(c)]
     if not present:
-        return 'empty', N.full(len(cells), N.nan)
+        return 'empty', N.full(len(cells), N.nan), 0
 
     nums = [parseNumber(c, decimal) for c in cells]
     nnum = sum(1 for c, v in zip(cells, nums)
                if v is not None and not isMissing(c))
     if nnum >= 0.8*len(present) or not (dates or text):
         return 'numeric', N.array(
-            [N.nan if v is None else v for v in nums], dtype=float)
+            [N.nan if v is None else v for v in nums], dtype=float), \
+            len(present) - nnum
 
     if dates:
         vals = [N.nan if isMissing(c) else utils.dateStringToDate(c)
                 for c in cells]
         if all(math.isfinite(v) for c, v in zip(cells, vals)
                if not isMissing(c)):
-            return 'date', N.array(vals, dtype=float)
+            return 'date', N.array(vals, dtype=float), 0
 
     if text:
-        return 'text', list(cells)
+        return 'text', list(cells), 0
 
     return 'numeric', N.array(
-        [N.nan if v is None else v for v in nums], dtype=float)
+        [N.nan if v is None else v for v in nums], dtype=float), \
+        len(present) - nnum
 
 def parseSuffixes(text):
     """Split a comma-separated list of error column suffixes."""
@@ -499,7 +511,7 @@ def buildColumns(tab, roles, unitsinname=True, commentsinname=False,
     for i in range(tab.ncols):
         col = Column(i, names[i], parts[i]['name'])
         cells = columnValues(tab.datarows, i)
-        col.kind, col.data = typeColumn(
+        col.kind, col.data, col.nbad = typeColumnCount(
             cells, tab.decimal, dates=dates, text=text)
         if col.kind == 'empty' and not parts[i]['name']:
             # trailing delimiter or a blank spacer column
@@ -575,13 +587,29 @@ def columnsToDatasets(cols):
 ##############################################################################
 # The import plugin
 
+# the last file read, so that refreshing the preview with the same
+# settings does not read and parse the whole file again
+_lastread = [None, None]
+
 def readFile(filename, encoding='auto', **args):
-    """Read a file into a Table. Extra arguments go to readTable."""
+    """Read a file into a Table. Extra arguments go to readTable.
+
+    The last table read is reused if the file and the arguments have
+    not changed."""
+    try:
+        st = os.stat(filename)
+        key = (os.path.abspath(filename), st.st_mtime_ns, st.st_size,
+               encoding, tuple(sorted(args.items())))
+    except OSError:
+        key = None
+    if key is not None and _lastread[0] == key:
+        return _lastread[1]
     with open(filename, 'rb') as f:
         raw = f.read()
     text, enc = decodeBytes(raw, encoding)
     tab = readTable(text, **args)
     tab.encoding = enc
+    _lastread[:] = [key, tab]
     return tab
 
 def _fmtvals(col, n=4):
@@ -625,7 +653,7 @@ class ImportPluginLabCSV(ImportPlugin):
 
     name = 'Lab CSV'
     author = 'NCCU Schultz Lab'
-    description = (
+    description = _(
         'CSV and other text tables. Guesses the delimiter, decimal comma, '
         'encoding, preamble lines and header rows (names, units, comments).')
 
@@ -636,36 +664,36 @@ class ImportPluginLabCSV(ImportPlugin):
         ImportPlugin.__init__(self)
         self.fields = [
             field.FieldCombo(
-                'delimiter', descr='Delimiter', default='auto',
+                'delimiter', descr=_('Delimiter'), default='auto',
                 items=('auto', 'comma', 'tab', 'semicolon', 'space', 'pipe'),
                 editable=True),
             field.FieldCombo(
-                'decimal', descr='Decimal separator', default='auto',
+                'decimal', descr=_('Decimal separator'), default='auto',
                 items=('auto', '.', ','), editable=False),
             field.FieldInt(
-                'skip_lines', descr='Skip lines at top', default=0,
+                'skip_lines', descr=_('Skip lines at top'), default=0,
                 minval=0),
             field.FieldCombo(
-                'header_rows', descr='Header rows', default='auto',
+                'header_rows', descr=_('Header rows'), default='auto',
                 items=('auto', '0', '1', '2', '3', '4', '5'),
                 editable=False),
             field.FieldText(
-                'header_roles', descr='Header row roles',
+                'header_roles', descr=_('Header row roles'),
                 default='names, units, comments'),
             field.FieldBool(
-                'units_in_name', descr='Put units in dataset names',
+                'units_in_name', descr=_('Put units in dataset names'),
                 default=True),
             field.FieldBool(
-                'comments_in_name', descr='Put comments in dataset names',
+                'comments_in_name', descr=_('Put comments in dataset names'),
                 default=False),
             field.FieldText(
-                'error_suffixes', descr='Error column suffixes',
+                'error_suffixes', descr=_('Error column suffixes'),
                 default=''),
             field.FieldBool(
-                'detect_dates', descr='Read date columns as dates',
+                'detect_dates', descr=_('Read date columns as dates'),
                 default=True),
             field.FieldBool(
-                'import_text', descr='Import text columns',
+                'import_text', descr=_('Import text columns'),
                 default=True),
         ]
 
@@ -682,7 +710,7 @@ class ImportPluginLabCSV(ImportPlugin):
                 header = int(header)
             except ValueError:
                 raise ImportPluginException(
-                    'Header rows must be auto or a number')
+                    _('Header rows must be auto or a number'))
         try:
             tab = readFile(
                 params.filename,
@@ -694,7 +722,7 @@ class ImportPluginLabCSV(ImportPlugin):
                 nroles=max(1, len(roles)))
         except (LookupError, UnicodeError) as e:
             raise ImportPluginException(
-                'Could not read the file with this encoding: %s' % e)
+                _('Could not read the file with this encoding: %s') % e)
         cols = buildColumns(
             tab, roles,
             unitsinname=f.get('units_in_name', True),
@@ -707,44 +735,49 @@ class ImportPluginLabCSV(ImportPlugin):
     def getPreview(self, params):
         tab, roles, cols = self._read(params)
         if not cols:
-            return 'No columns found', False
+            return _('No columns found'), False
 
-        out = ['Datasets:']
+        out = [_('Datasets:')]
         for col in cols:
             if col.errorfor is not None:
                 continue
             errcols = [c.name for c in cols if c.errorfor is col]
-            errtxt = (' with errors from %s' % ', '.join(errcols)
+            errtxt = (_(' with errors from %s') % ', '.join(errcols)
                       if errcols else '')
             out.append('  %s [%s%s]: %s' % (
                 col.name, col.kind, errtxt, _fmtvals(col)))
+            for c in [col] + [c for c in cols if c.errorfor is col]:
+                if c.nbad:
+                    out.append(
+                        _('    warning: %i cell(s) of %s are not numbers '
+                          'and will be blank (NaN)') % (c.nbad, c.name))
 
         delimname = _DELIMNAMES.get(tab.delimiter, repr(tab.delimiter))
         out += [
             '',
-            'Read as: %s, %s delimited, decimal %s' % (
+            _('Read as: %s, %s delimited, decimal %s') % (
                 tab.encoding, delimname,
-                'comma' if tab.decimal == ',' else 'point'),
-            'Preamble: %i line(s) skipped' % len(tab.preamble),
+                _('comma') if tab.decimal == ',' else _('point')),
+            _('Preamble: %i line(s) skipped') % len(tab.preamble),
         ]
         nh = len(tab.headerrows)
         rowroles = (roles + [labheaders.ROLE_IGNORE]*nh)[:nh]
         if nh:
-            out.append('Header rows (from line %i):' % (tab.headerstart+1))
+            out.append(_('Header rows (from line %i):') % (tab.headerstart+1))
             for role, row in zip(rowroles, tab.headerrows):
                 out.append('  %-9s %s' % (
                     role + ':', ' | '.join(row[:8]) +
                     (' | ...' if len(row) > 8 else '')))
         else:
-            out.append('Header rows: none')
-        out.append('Data: %i row(s) from line %i' % (
+            out.append(_('Header rows: none'))
+        out.append(_('Data: %i row(s) from line %i') % (
             len(tab.datarows), tab.datastart+1))
         return '\n'.join(out), True
 
     def doImport(self, params):
         tab, roles, cols = self._read(params)
         if not cols:
-            raise ImportPluginException('No columns found in the file')
+            raise ImportPluginException(_('No columns found in the file'))
         return columnsToDatasets(cols)
 
 importpluginregistry.append(ImportPluginLabCSV)

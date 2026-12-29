@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -376,7 +376,6 @@ def _triContourSegments(tx, ty, tz, tris, level):
 
     # edges (0,1), (1,2), (2,0); each crossing edge gives a point
     epairs = ((0, 1), (1, 2), (2, 0))
-    crossings = []   # for each triangle, list of (edgekey, point)
     ek = []
     px = []
     py = []
@@ -626,6 +625,10 @@ def pointsDensityLevels(ptdens, ptweights, fractions):
         out.append(pd[i])
     return out
 
+# limits on the KDE output grid, and on pixels times points
+_KDE_MAXCELLS = 4000000
+_KDE_MAXWORK = 2e9
+
 class KDEDensityPlugin(DatasetPlugin):
     """Kernel density estimate of a 2D scatter."""
 
@@ -736,6 +739,16 @@ class KDEDensityPlugin(DatasetPlugin):
         xr = _autoRange(x, fields['minx'], fields['maxx'], pad=3*sd[0])
         yr = _autoRange(y, fields['miny'], fields['maxy'], pad=3*sd[1])
         nx, ny = fields['nx'], fields['ny']
+        # each output pixel is evaluated against every point, so keep
+        # the work (and memory) within reach
+        if nx*ny > _KDE_MAXCELLS:
+            raise DatasetPluginException(
+                _('Output grid is too large (%i by %i); use at most %i '
+                  'pixels in total') % (nx, ny, _KDE_MAXCELLS))
+        if float(nx*ny)*len(x) > _KDE_MAXWORK:
+            raise DatasetPluginException(
+                _('Too much work: %i pixels against %i points. Use fewer '
+                  'pixels or fewer points') % (nx*ny, len(x)))
         xc = _centresFromRange(xr, nx)
         yc = _centresFromRange(yr, ny)
         gx, gy = N.meshgrid(xc, yc)
@@ -839,12 +852,23 @@ class Smooth2DPlugin(_OneOutput2DPlugin):
 
         if filt == 'Median':
             _needScipy(_('The median filter'))
-            from scipy.ndimage import generic_filter
+            from scipy.ndimage import generic_filter, rank_filter
             sx = max(int(round(wx)), 1)
             sy = max(int(round(wy)), 1)
-            with N.errstate(all='ignore'):
+            if N.all(N.isfinite(data)):
+                # fast compiled filter when there are no gaps to skip
+                # (an even window takes the mean of the middle two,
+                # as numpy's median does)
+                n = sx*sy
+                out = rank_filter(
+                    data, n//2, size=(sy, sx), mode='nearest')
+                if n % 2 == 0:
+                    out = 0.5*(out + rank_filter(
+                        data, n//2-1, size=(sy, sx), mode='nearest'))
+            else:
+                # slower, but leaves out the missing values
                 import warnings
-                with warnings.catch_warnings():
+                with N.errstate(all='ignore'), warnings.catch_warnings():
                     warnings.simplefilter('ignore', RuntimeWarning)
                     out = generic_filter(
                         data, N.nanmedian, size=(sy, sx), mode='nearest')

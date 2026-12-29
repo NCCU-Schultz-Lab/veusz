@@ -1,5 +1,6 @@
 #    Copyright (C) 2003 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -502,6 +503,12 @@ class MainWindow(qt.QMainWindow):
                 a(self, _('Save the current document under a new name'),
                   _('Save &As…'), self.slotFileSaveAs,
                   icon='kde-document-save-as'),
+            'file.savestandard':
+                a(self,
+                  _('Save a copy without the features standard Veusz '
+                    'does not have, so it opens in any copy of Veusz'),
+                  _('Save a Copy for Standard Veusz…'),
+                  self.slotFileSaveStandard),
             'file.trust':
                 a(self, _('Trust document contents'), _('Trust…'),
                   self.slotFileTrust),
@@ -627,7 +634,7 @@ class MainWindow(qt.QMainWindow):
                 a(self, _('Go to the Veusz home page on the internet'),
                   _('Home page'), self.slotHelpHomepage),
             'help.bug':
-                a(self, _('Report a bug on the internet'),
+                a(self, _('Report a problem with this lab build of Veusz'),
                   _('Suggestions and bugs'), self.slotHelpBug),
             'help.update':
                 a(self, _('Download latest version'),
@@ -691,7 +698,7 @@ class MainWindow(qt.QMainWindow):
             ],
             'file.reload',
             '',
-            'file.save', 'file.saveas', 'file.trust',
+            'file.save', 'file.saveas', 'file.savestandard', 'file.trust',
             '',
             'file.print', 'file.export', 'file.batchexport',
             '',
@@ -930,9 +937,10 @@ class MainWindow(qt.QMainWindow):
         qt.QDesktopServices.openUrl(qt.QUrl('https://veusz.github.io/'))
 
     def slotHelpBug(self):
-        """Go to the veusz bug page."""
+        """Go to the bug page of this modified build (problems with it
+        should not go to the Veusz authors)."""
         qt.QDesktopServices.openUrl(
-            qt.QUrl('https://github.com/veusz/veusz/issues') )
+            qt.QUrl('https://github.com/NCCU-Schultz-Lab/veusz') )
 
     def askTutorial(self):
         """Ask if tutorial wanted."""
@@ -1266,6 +1274,42 @@ class MainWindow(qt.QMainWindow):
             return self.slotFileSave()
         else:
             return False
+
+    def slotFileSaveStandard(self):
+        """Save a copy of the document that standard Veusz can open."""
+
+        from ..document import portable
+        filename = self.fileSaveDialog(
+            [_('Veusz document files (*.vsz)')],
+            _('Save a copy for standard Veusz'))
+        if not filename:
+            return False
+        try:
+            with utils.OverrideCursor():
+                removed = portable.saveStandardCopy(self.document, filename)
+        except EnvironmentError as e:
+            qt.QMessageBox.critical(
+                self, _("Error - Veusz"),
+                _("Unable to save '%s'\n\n%s") % (filename, e.strerror))
+            return False
+
+        box = qt.QMessageBox(self)
+        box.setWindowTitle(_('Copy saved - Veusz'))
+        box.setIcon(qt.QMessageBox.Icon.Information)
+        if removed:
+            box.setText(
+                _('Saved a copy for standard Veusz. These features of '
+                  'this build were left out or changed:'))
+            box.setDetailedText('\n'.join(removed))
+            box.setInformativeText(
+                _('%i item(s); press "Show Details" for the list. Your '
+                  'document itself is unchanged.') % len(removed))
+        else:
+            box.setText(
+                _('Saved a copy for standard Veusz. Nothing needed to be '
+                  'left out.'))
+        box.exec()
+        return True
 
     def openFile(self, filename):
         """Select whether to load the file in the

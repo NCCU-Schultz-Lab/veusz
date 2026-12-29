@@ -167,6 +167,39 @@ class EdgeTest(unittest.TestCase):
             '##TITLE=t\n##XYDATA=(X++(Y..Y))\n10 1 2 3\n16 4 5\n##END=\n')
         N.testing.assert_allclose(doc.data['t_x'].data, [10, 12, 14, 16, 18])
 
+    def testExponentWithMissingValue(self):
+        # plain numbers with exponents and a ? are not compressed data
+        doc = importText(
+            '##TITLE=t\n##XFACTOR=1\n##YFACTOR=1\n##FIRSTX=100\n'
+            '##LASTX=105\n##NPOINTS=6\n##XYDATA=(X++(Y..Y))\n'
+            '100 1.5E3 2.5E3 ?\n103 4.5E3 5.5E3 6.5E3\n##END=\n')
+        N.testing.assert_allclose(
+            doc.data['t_y'].data, [1500, 2500, N.nan, 4500, 5500, 6500])
+
+    def testPeakTableMultiplicity(self):
+        doc = importText(
+            '##TITLE=p\n##DATA TYPE=NMR PEAK TABLE\n##XUNITS=PPM\n'
+            '##YUNITS=ARBITRARY UNITS\n##NPOINTS=3\n'
+            '##PEAK TABLE=(XYM)\n1.20,100.0,T\n2.50,50.0,S\n'
+            '3.70,66.0,Q\n##END=\n')
+        N.testing.assert_allclose(doc.data['p_x (PPM)'].data, [1.2, 2.5, 3.7])
+        N.testing.assert_allclose(
+            doc.data['p_y (ARBITRARY UNITS)'].data, [100, 50, 66])
+        self.assertEqual(doc.data['p_m'].data, ['T', 'S', 'Q'])
+
+    def testPeakTableGroupsOnOneLine(self):
+        doc = importText(
+            '##TITLE=p\n##PEAK TABLE=(XY..XY)\n'
+            '1.2,100; 2.5,50 3.7, 66\n4.1,1,5.2,2\n##END=\n')
+        N.testing.assert_allclose(doc.data['p_x'].data, [1.2, 2.5, 3.7, 4.1, 5.2])
+        N.testing.assert_allclose(doc.data['p_y'].data, [100, 50, 66, 1, 2])
+
+    def testPeakTableWidths(self):
+        doc = importText(
+            '##TITLE=p\n##PEAK TABLE=(XYW..XYW)\n'
+            '1.2,100,0.5\n2.5,50,0.25\n##END=\n')
+        N.testing.assert_allclose(doc.data['p_w'].data, [0.5, 0.25])
+
     def testNoData(self):
         doc = document.Document()
         ci = document.CommandInterface(doc)

@@ -61,7 +61,11 @@ fits = [
 emf = ["pyemf3>=3.3"]
 fitting = ["iminuit>=2"]
 dbus = ["dbus-python"]
-all = ["veusz[hdf5,fits,emf,fitting,dbus]"]
+# optional packages used by the lab additions: Excel import and export
+# (openpyxl), the 2D data plugins, Voigt fits and parts of the signal
+# tools (scipy)
+lab = ["openpyxl>=3", "scipy>=1.6"]
+all = ["veusz[hdf5,fits,emf,fitting,dbus,lab]"]
 
 [project.gui-scripts]
 veusz = "veusz.veusz_main:run"

@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -97,6 +97,12 @@ def renderPage(doc, pagenumber, exts, dpi=None):
     with tempfile.TemporaryDirectory(prefix='veusz-copy') as tmpdir:
         for ext in exts:
             exporter.add(os.path.join(tmpdir, 'page.'+ext), [pagenumber])
+        # the files are written in other threads: keep the window
+        # drawing (but ignore clicks and keys) while they are
+        app = qt.QCoreApplication.instance()
+        while app is not None and not exporter.haveDone():
+            app.processEvents(
+                qt.QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 50)
         exporter.finish()
         for ext in exts:
             with open(os.path.join(tmpdir, 'page.'+ext), 'rb') as f:

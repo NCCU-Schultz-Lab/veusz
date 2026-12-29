@@ -111,6 +111,16 @@
        </widget>
       </item>
       <item row="2" column="0" colspan="2">
+       <widget class="QCheckBox" name="protectcheck">
+        <property name="text">
+         <string>&amp;Protect text from being run as a spreadsheet formula (CSV and TSV)</string>
+        </property>
+        <property name="toolTip">
+         <string>Put an apostrophe before text that starts with =, +, - or @, so spreadsheet programs show it as text instead of running it as a formula. Excel workbooks always store text as text.</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0" colspan="2">
        <widget class="QLabel" name="notelabel">
         <property name="text">
          <string/>
@@ -150,6 +160,7 @@
   <tabstop>selectnonebutton</tabstop>
   <tabstop>formatcombo</tabstop>
   <tabstop>errorcombo</tabstop>
+  <tabstop>protectcheck</tabstop>
   <tabstop>buttonBox</tabstop>
  </tabstops>
  <resources/>

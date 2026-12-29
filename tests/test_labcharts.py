@@ -381,6 +381,9 @@ class StatsTableTest(unittest.TestCase):
         self.assertTrue(lines[2].startswith('my\\_data'))
         self.assertEqual(lines[2].split()[1:], [
             '3', '2', '1', '0.5774', '2', '1', '3'])
+        # a font name other computers have too
+        self.assertIn(ci.Get('/page2/label1/Text/font'),
+                      labstats.PORTABLE_FIXED_FONTS)
         render(ci)
         # one undo step removes it again
         doc.undoOperation()

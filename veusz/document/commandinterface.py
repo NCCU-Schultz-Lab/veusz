@@ -1,5 +1,6 @@
 #    Copyright (C) 2004 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -819,7 +820,8 @@ class CommandInterface(qt.QObject):
         e.finish()
 
     def ExportDatasets(self, filename, datasets=None, format=None,
-                       errorstyle='names', encoding='utf-8'):
+                       errorstyle='names', encoding='utf-8',
+                       protectformulas=False):
         """Write datasets to a data file.
 
         filename is the name of the file to write
@@ -833,6 +835,10 @@ class CommandInterface(qt.QObject):
          "name err", "name +err" and "name -err" or 'veusz' for "+-", "+"
          and "-", as used by ImportFileCSV
         encoding is the text encoding for csv and tsv files
+        protectformulas: if True, text starting with =, +, - or @ in
+         csv and tsv files gets an apostrophe in front, so spreadsheet
+         programs do not run it as a formula (xlsx files always store
+         text as text)
 
         1D datasets are written as columns of one table, padded with
         blanks where lengths differ. Each 2D dataset is written as a
@@ -848,7 +854,8 @@ class CommandInterface(qt.QObject):
 
         files = dataexport.exportDatasets(
             self.document, filename, datasetnames=datasets, format=format,
-            errorstyle=errorstyle, encoding=encoding)
+            errorstyle=errorstyle, encoding=encoding,
+            protectformulas=protectformulas)
         if self.verbose:
             print("Exported datasets to %s" % ', '.join(files))
         return files

@@ -37,14 +37,13 @@ The parsing code is plain Python plus numpy and can be tested without
 Qt.
 """
 
-import math
 import re
 
 import numpy as N
 
 from . import field
 from . import labheaders
-from .datasetplugin import Dataset1D
+from .datasetplugin import Dataset1D, DatasetText
 from .importplugin import (
     ImportPlugin, ImportPluginException, importpluginregistry)
 
@@ -152,8 +151,9 @@ def readBlocks(text):
 _affnre = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
 
 # characters that only appear in compressed (ASDF) data; E and e are
-# left out as they also appear in exponents
-_asdfchars = re.compile(r'[@A-DF-Za-df-z%?]')
+# left out as they also appear in exponents, and ? as it marks a
+# missing value in plain data too
+_asdfchars = re.compile(r'[@A-DF-Za-df-z%]')
 
 SQZ = {'@': 0, 'A': 1, 'B': 2, 'C': 3, 'D': 4, 'E': 5, 'F': 6, 'G': 7,
        'H': 8, 'I': 9, 'a': -1, 'b': -2, 'c': -3, 'd': -4, 'e': -5,
@@ -268,6 +268,9 @@ def decodeXppYY(text):
 
 def decodeGroups(text, n):
     """Decode (XY..XY) style data into n columns (numbers only)."""
+    groups = _peakGroups(text)
+    if groups and any(len(g) > 1 for g in groups):
+        return _groupColumns(groups, n)
     vals = []
     for line in text.splitlines():
         if line.strip():
@@ -275,6 +278,45 @@ def decodeGroups(text, n):
     m = len(vals) // n
     arr = N.array(vals[:m*n], dtype=float).reshape(m, n)
     return [arr[:, i] for i in range(n)]
+
+def _peakGroups(text):
+    """Split (XY..XY) data into groups of fields. Groups are separated
+    by semicolons or white space, fields within a group by commas."""
+    text = re.sub(r'\s*,\s*', ',', text.replace(';', ' '))
+    return [g.split(',') for g in text.split()]
+
+def _groupColumns(groups, n):
+    """Columns from groups of fields. The first two fields are numbers;
+    a third is a number for widths (XYW) or text (the multiplicity,
+    such as S, D, T, Q, for XYM). Groups that do not start with two
+    numbers are skipped."""
+    cols = [[] for i in range(n)]
+    split = []
+    for g in groups:
+        # several groups joined by commas only
+        if len(g) > n:
+            split += [g[i:i+n] for i in range(0, len(g), n)]
+        else:
+            split.append(g)
+    for g in split:
+        try:
+            x, y = float(g[0]), float(g[1])
+        except (ValueError, IndexError):
+            continue
+        cols[0].append(x)
+        cols[1].append(y)
+        if n > 2:
+            third = g[2].strip() if len(g) > 2 else ''
+            cols[2].append(third)
+    out = [N.array(cols[0], dtype=float), N.array(cols[1], dtype=float)]
+    if n > 2:
+        try:
+            out.append(N.array(
+                [float(v) if v else N.nan for v in cols[2]], dtype=float))
+        except ValueError:
+            # text, such as multiplicities
+            out.append(cols[2])
+    return out
 
 ##############################################################################
 # Spectra
@@ -284,11 +326,12 @@ class Spectrum:
     width), with units and a short label."""
 
     def __init__(self, label, x, y, xunits='', yunits='', w=None,
-                 kind='xydata'):
+                 kind='xydata', m=None):
         self.label = label
         self.x = x
         self.y = y
         self.w = w
+        self.m = m   # list of peak multiplicities (text), or None
         self.xunits = xunits
         self.yunits = yunits
         self.kind = kind
@@ -372,10 +415,16 @@ def blockSpectra(block, ppm=True):
                 n = 3 if form.startswith('XYW') or form.startswith('XYM') \
                     else 2
                 cols = decodeGroups(text, n)
+                w = m = None
+                if n == 3 and isinstance(cols[2], list):
+                    m = cols[2]
+                elif n == 3 and form.startswith('XYW'):
+                    w = cols[2]
+                elif n == 3:
+                    m = ['%g' % v for v in cols[2]]
                 out.append(Spectrum(
                     '', cols[0]*xfactor, cols[1]*yfactor, xunits, yunits,
-                    w=cols[2] if n == 3 and form.startswith('XYW') else None,
-                    kind=kind))
+                    w=w, kind=kind, m=m))
 
     if 'NTUPLES' in block.ldrs:
         out += _ntupleSpectra(block)
@@ -539,6 +588,8 @@ def spectraDatasets(found, basename='', unitsinname=True):
             'w': (withunits(stem + '_w', s.xunits)
                   if s.w is not None else None),
             'wdata': s.w,
+            'm': stem + '_m' if s.m is not None else None,
+            'mdata': s.m,
             'spectrum': s,
         })
     return out
@@ -607,6 +658,8 @@ class ImportPluginJCAMP(ImportPlugin):
                 r['x'], r['y'], len(s.y), rng))
             if r['w']:
                 out.append('  widths: %s' % r['w'])
+            if r['m']:
+                out.append('  multiplicities: %s' % r['m'])
         out.append('')
         for b, specs in found:
             dtype = (b.get('DATATYPE') or '').strip()
@@ -624,6 +677,8 @@ class ImportPluginJCAMP(ImportPlugin):
             out.append(Dataset1D(r['y'], data=r['ydata']))
             if r['w'] is not None:
                 out.append(Dataset1D(r['w'], data=r['wdata']))
+            if r['m'] is not None:
+                out.append(DatasetText(r['m'], r['mdata']))
         return out
 
 importpluginregistry.append(ImportPluginJCAMP)

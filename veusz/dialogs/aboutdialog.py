@@ -3,6 +3,7 @@
 
 #    Copyright (C) 2006 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -29,6 +30,10 @@ from .. import utils
 from .veuszdialog import VeuszDialog
 from .exceptiondialog import versionHeader
 
+def _(text, disambiguation=None, context="AboutDialog"):
+    """Translate text."""
+    return qt.QCoreApplication.translate(context, text, disambiguation)
+
 class AboutDialog(VeuszDialog):
     """About dialog."""
 
@@ -44,6 +49,18 @@ class AboutDialog(VeuszDialog):
         # add version to copyright text
         copyrighttext = self.copyrightlabel.text()
         copyrighttext = copyrighttext % {'version': utils.version()}
+        notice = _(
+            '<p><b>Modified build.</b> This is the NCCU Schultz Lab '
+            'build of Veusz, with additions by the lab (2026). It is not '
+            'made or supported by the Veusz authors; please report '
+            'problems with it at '
+            '<a href="https://github.com/NCCU-Schultz-Lab/veusz">'
+            'github.com/NCCU-Schultz-Lab/veusz</a>.</p>')
+        if '</body>' in copyrighttext:
+            copyrighttext = copyrighttext.replace(
+                '</body>', notice + '</body>')
+        else:
+            copyrighttext += notice
         self.copyrightlabel.setText(copyrighttext)
 
         self.licenseButton.clicked.connect(self.licenseClicked)

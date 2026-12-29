@@ -223,7 +223,7 @@ ExportDatasets
 .. _Command.ExportDatasets:
 
 :command:`ExportDatasets(filename, datasets=None, format=None,
-errorstyle='names', encoding='utf-8')`
+errorstyle='names', encoding='utf-8', protectformulas=False)`
 
 Write datasets to a data file, returning the list of filenames
 written. :command:`datasets` is a list of dataset names, or a single
@@ -249,6 +249,11 @@ files, if 2D datasets are exported with other datasets, each 2D
 dataset is written to a separate file, named :command:`filename` with
 the dataset name added before the extension. :command:`encoding` is
 the text encoding of csv and tsv files.
+
+Text in xlsx files is always stored as text, never as a formula. In
+csv and tsv files, text starting with =, +, - or @ may be run as a
+formula by spreadsheet programs; set :command:`protectformulas` to
+True to put an apostrophe in front of such text.
 
 FilterDatasets
 --------------

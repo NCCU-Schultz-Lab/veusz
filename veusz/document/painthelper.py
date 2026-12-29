@@ -1,5 +1,6 @@
 #    Copyright (C) 2011 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -114,6 +115,17 @@ class EditableText:
         self.angle = angle
         self.font = qt.QFont(font)
         self.listindex = listindex
+
+    def isAlive(self, doc):
+        """Is the widget still part of document doc (it may have been
+        deleted, or the document wiped, while its text was edited)?"""
+        w = self.widget
+        while w is not None and w is not doc.basewidget:
+            parent = w.parent
+            if parent is None or not any(c is w for c in parent.children):
+                return False
+            w = parent
+        return w is doc.basewidget
 
     def getSetting(self):
         """Return the setting holding the text."""

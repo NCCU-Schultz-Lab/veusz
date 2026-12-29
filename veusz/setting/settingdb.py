@@ -1,5 +1,6 @@
 #    Copyright (C) 2005 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -54,6 +55,10 @@ defaultValues = {
 
     # number of operations kept in each document for undo
     'undo_depth': 50,
+    # show the fit report panel after each fit
+    'fit_report_autoshow': True,
+    # print every step of a fit in the console
+    'fit_verbose': False,
 
     # recent files list
     'main_recentfiles': [],

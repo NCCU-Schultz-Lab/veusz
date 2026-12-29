@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -34,6 +34,7 @@ without it; the importer then says what to install.
 
 import datetime
 import math
+import os
 
 import numpy as N
 
@@ -80,7 +81,7 @@ def _cellText(val):
     """Cell value as stripped text for names, units and comments."""
     if isBlank(val):
         return ''
-    if isinstance(val, float) and val == int(val):
+    if isinstance(val, float) and math.isfinite(val) and val == int(val):
         # 2.0 -> '2', as a spreadsheet shows it
         return str(int(val))
     return str(val).strip()
@@ -97,8 +98,12 @@ def _toNumber(val):
         return (val.hour*3600 + val.minute*60 + val.second +
                 val.microsecond*1e-6)
     if isinstance(val, str):
+        s = val.strip()
+        # Python reads 1_000 as a number; a spreadsheet does not
+        if '_' in s:
+            return None
         try:
-            return float(val.strip())
+            return float(s)
         except ValueError:
             return None
     return None
@@ -324,6 +329,60 @@ def readSheetRows(ws, rng=None, maxrows=None):
         rows.pop()
     return rows, mincol or 1
 
+def countUncachedFormulas(filename, sheets, rng=None, maxrows=5000):
+    """Count formula cells with no saved result in the sheets.
+
+    A workbook written by a program other than a spreadsheet often
+    has formulas but no saved results; those cells are read as blank.
+    Only the first maxrows rows are looked at."""
+    openpyxl = require(
+        'openpyxl', ImportPluginExcel.name, ImportPluginException)
+    try:
+        wbf = openpyxl.load_workbook(filename, read_only=True)
+        wbv = openpyxl.load_workbook(
+            filename, read_only=True, data_only=True)
+    except Exception:
+        return 0
+    count = 0
+    try:
+        for sheet in sheets:
+            frows, fc = readSheetRows(wbf[sheet], rng, maxrows=maxrows)
+            vrows, vc = readSheetRows(wbv[sheet], rng, maxrows=maxrows)
+            for i, frow in enumerate(frows):
+                vrow = vrows[i] if i < len(vrows) else ()
+                for j, f in enumerate(frow):
+                    if (isinstance(f, str) and f.startswith('=') and
+                            (j >= len(vrow) or vrow[j] is None)):
+                        count += 1
+    finally:
+        wbf.close()
+        wbv.close()
+    return count
+
+def sheetPrefix(sheet):
+    """Prefix for names of datasets from a sheet, when importing
+    several. A backtick would stop expressions using the dataset."""
+    return sheet.replace('`', '_') + '/'
+
+# rows read from the sheets of the last workbook previewed, so that
+# refreshing the preview does not read whole sheets again
+_rowcache = {}
+
+def _cachedSheetRows(filename, wb, sheet, rng):
+    try:
+        st = os.stat(filename)
+        key = (os.path.abspath(filename), st.st_mtime_ns, st.st_size,
+               sheet, rng)
+    except OSError:
+        return readSheetRows(wb[sheet], rng)
+    if key not in _rowcache:
+        # keep only the latest file's sheets
+        for k in list(_rowcache):
+            if k[:3] != key[:3]:
+                del _rowcache[k]
+        _rowcache[key] = readSheetRows(wb[sheet], rng)
+    return _rowcache[key]
+
 def _chosenSheets(wb, sheet):
     """Names of the sheets to import."""
     names = wb.sheetnames
@@ -343,7 +402,7 @@ class ImportPluginExcel(ImportPlugin):
     """Import columns from an Excel workbook."""
 
     name = 'Lab Excel workbook (.xlsx)'
-    author = 'Schultz Lab'
+    author = 'NCCU Schultz Lab'
     description = describe(
         _('Reads columns of numbers, text and dates from an Excel '
           '.xlsx workbook.'), 'openpyxl')
@@ -377,11 +436,15 @@ class ImportPluginExcel(ImportPlugin):
                 default=BLANKS_NAN, editable=False),
         ]
 
-    def _columns(self, wb, fields, sheets, maxrows=None):
-        """Yield (sheetname, rows, columns) for each chosen sheet."""
+    def _columns(self, wb, fields, sheets, filename=None):
+        """Yield (sheetname, rows, columns) for each chosen sheet.
+        If filename is given, rows read before are reused."""
         rng = parseRange(fields.get('range', ''))
         for sheet in sheets:
-            rows, firstcol = readSheetRows(wb[sheet], rng, maxrows=maxrows)
+            if filename is not None:
+                rows, firstcol = _cachedSheetRows(filename, wb, sheet, rng)
+            else:
+                rows, firstcol = readSheetRows(wb[sheet], rng)
             cols = columnsFromRows(
                 rows,
                 namerow=fields.get('namerow', 1),
@@ -402,7 +465,16 @@ class ImportPluginExcel(ImportPlugin):
             allsheets = len(sheets) > 1
 
             lines = [_('Sheets: %s') % ', '.join(wb.sheetnames), '']
-            for sheet, rows, cols in self._columns(wb, fields, sheets):
+            nformula = countUncachedFormulas(
+                params.filename, sheets, parseRange(fields.get('range', '')))
+            if nformula:
+                lines += [_(
+                    'Warning: %i formula cell(s) have no saved result and '
+                    'will be blank. Open the workbook in a spreadsheet '
+                    'program and save it, then import again.') % nformula,
+                    '']
+            for sheet, rows, cols in self._columns(
+                    wb, fields, sheets, filename=params.filename):
                 lines.append(_('Sheet "%s", first rows:') % sheet)
                 for row in rows[:12]:
                     lines.append('\t'.join(
@@ -411,7 +483,7 @@ class ImportPluginExcel(ImportPlugin):
                     lines.append('...')
                 lines.append('')
                 lines.append(_('Datasets:'))
-                prefix = sheet+'/' if allsheets else ''
+                prefix = sheetPrefix(sheet) if allsheets else ''
                 for col in cols:
                     lines.append('  %s%s: %s, %i values' % (
                         prefix, col.name, col.kind, len(col.values)))
@@ -431,7 +503,7 @@ class ImportPluginExcel(ImportPlugin):
             allsheets = len(sheets) > 1
             out = []
             for sheet, rows, cols in self._columns(wb, fields, sheets):
-                prefix = sheet+'/' if allsheets else ''
+                prefix = sheetPrefix(sheet) if allsheets else ''
                 out += [col.dataset(prefix) for col in cols]
             if not out:
                 raise ImportPluginException(_('No data found to import'))

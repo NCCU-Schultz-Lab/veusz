@@ -1,5 +1,6 @@
 #    Copyright (C) 2005 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2026 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -29,6 +30,10 @@ try:
     import numpy.linalg as NLA
 except:
     import scipy.linalg as NLA
+
+# print the parameters at every improving step (set by the fit widget
+# from the preferences)
+printSteps = False
 
 def fitLM(func, params, xvals, yvals, errors,
           stopdeltalambda = 1e-13,
@@ -136,9 +141,9 @@ def fitLM(func, params, xvals, yvals, errors,
 
         # format new parameters
         iters += 1
-        p = [iters, chi2] + params.tolist()
-        str = ("%5i " + "%8g " * (nparams+1)) % tuple(p)
-        print(str)
+        if printSteps:
+            p = [iters, chi2] + params.tolist()
+            print(("%5i " + "%8g " * (nparams+1)) % tuple(p))
 
     if not done:
         sys.stderr.write("Warning: maximum number of iterations reached\n")
@@ -146,6 +151,8 @@ def fitLM(func, params, xvals, yvals, errors,
     # print out fit statistics at end
     dof = len(yvals) - nparams
     redchi2 = chi2 / dof if dof > 0 else N.nan
-    print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (chi2, dof, redchi2))
+    if printSteps:
+        print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (
+            chi2, dof, redchi2))
 
     return (params, chi2, dof)

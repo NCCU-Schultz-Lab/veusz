@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -163,6 +163,7 @@ def runFile(path):
 def runAll():
     """Run every test file in its own process and print a report."""
     import subprocess
+    import threading
 
     testdir = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, os.path.dirname(testdir))
@@ -177,9 +178,20 @@ def runAll():
             run.command(suite, sys.executable), cwd=testdir, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             encoding='utf-8', errors='replace')
-        for line in proc.stdout:
-            run.feed(suite, line)
-        run.finish(suite, proc.wait())
+        # stop a test file which runs for too long
+        timedout = threading.Event()
+        def kill():
+            timedout.set()
+            proc.kill()
+        timer = threading.Timer(suite.timeLimit(), kill)
+        timer.start()
+        try:
+            for line in proc.stdout:
+                run.feed(suite, line)
+            code = proc.wait()
+        finally:
+            timer.cancel()
+        run.finish(suite, code, timedout=timedout.is_set())
         print('  %s' % suite.statusText(), flush=True)
 
     print()

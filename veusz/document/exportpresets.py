@@ -1,4 +1,4 @@
-#    Copyright (C) 2026 Schultz Lab, NCCU
+#    Copyright (C) 2026 NCCU Schultz Lab
 #
 #    This file is part of Veusz.
 #
@@ -177,6 +177,17 @@ def describePreset(preset):
         parts.append(_('%i dpi') % preset['dpi'])
     return ', '.join(parts)
 
+def _widgetSize(doc, widget):
+    """Size of a page, or of the document for the root widget, in
+    points, using the public size functions of the document."""
+    root = doc.basewidget
+    if widget is not root:
+        for num, page in enumerate(root.children):
+            if page is widget:
+                return doc.pageSize(
+                    num, dpi=(72, 72), scaling=1., integer=False)
+    return doc.docSize(dpi=(72, 72), scaling=1., integer=False)
+
 def presetPageSize(doc, preset, widget):
     """Work out the page size the preset gives to a page or root widget.
 
@@ -189,8 +200,7 @@ def presetPageSize(doc, preset, widget):
     height = preset['height']
     if not height:
         # keep the aspect ratio of the page as it is now
-        w, h = doc._pagedocsize(
-            widget, dpi=(72, 72), scaling=1., integer=False)
+        w, h = _widgetSize(doc, widget)
         val, unit = parseDistance(width)
         if w > 0 and h > 0:
             height = _formatDistance(val*h/w, unit)

@@ -192,6 +192,35 @@ class CSVExportTest(ExportTestBase):
         self.assertEqual(files, [
             self.path('two_img.tsv'), self.path('two_grid.tsv')])
 
+    def testProtectFormulas(self):
+        self.ci.SetDataText('txt', ['=1+1', '@SUM(A1)', '-x', 'plain', '+-'])
+        fn = self.path('f.csv')
+        self.ci.ExportDatasets(fn, ['txt'])
+        self.assertEqual(
+            [r[0] for r in readRows(fn)[1:]],
+            ['=1+1', '@SUM(A1)', '-x', 'plain', '+-'])
+        self.ci.ExportDatasets(fn, ['txt', 'y'], protectformulas=True,
+                               errorstyle='veusz')
+        rows = readRows(fn)
+        # error column names made of + and - are left alone
+        self.assertEqual(rows[0], ['txt', 'y', '+-'])
+        self.assertEqual(
+            [r[0] for r in rows[1:]],
+            ["'=1+1", "'@SUM(A1)", "'-x", 'plain', '+-'])
+        # numbers are never changed
+        self.assertEqual(rows[1][1], '10')
+
+    def testOutputFilenames(self):
+        fn = self.path('all.csv')
+        self.assertEqual(
+            dataexport.outputFilenames(self.doc, fn, ['x', 'img'], 'csv'),
+            [fn, self.path('all_img.csv')])
+        self.assertEqual(
+            dataexport.outputFilenames(self.doc, fn, ['x', 'img'], 'xlsx'),
+            [fn])
+        self.assertEqual(
+            dataexport.outputFilenames(self.doc, fn, ['img'], 'csv'), [fn])
+
     def testDefaultIsAllDatasets(self):
         fn = self.path('all.csv')
         files = self.ci.ExportDatasets(fn)
@@ -267,6 +296,19 @@ class XLSXExportTest(ExportTestBase):
             self.assertSame([r[0] for r in rows[1:]], yc[::-1])
             self.assertSame(
                 [r[1:] for r in rows[1:]], orig[name].data[::-1])
+
+    def testTextNeverFormula(self):
+        self.ci.SetDataText(
+            'labels', ['=1+1', '=HYPERLINK("http://example.invalid","x")'])
+        self.ci.SetData('=evilname', [1., 2.])
+        wb = self.export(['labels', '=evilname'])
+        cells = [c for row in wb['Datasets'].iter_rows() for c in row]
+        types = {c.value: c.data_type for c in cells if c.value is not None}
+        self.assertEqual(types['=1+1'], 's')
+        self.assertEqual(types['=evilname'], 's')
+        self.assertEqual(
+            types['=HYPERLINK("http://example.invalid","x")'], 's')
+        self.assertEqual(types[1], 'n')
 
     def testInfinity(self):
         self.ci.SetData('odd', [1., N.inf, -N.inf, N.nan, 2.])
@@ -361,6 +403,31 @@ class DialogTest(ExportTestBase):
         self.assertEqual(readRows(fn, delimiter='\t')[0], [
             'x', 'y', '+-', 'z', '+', '-', 'label', 'when', 'ysq'])
         self.assertIn('gui.tsv', d.statuslabel.text())
+
+    def testAsksBeforeReplacingExtraFiles(self):
+        fn = self.path('mix.csv')
+        extra = self.path('mix_img.csv')
+        with open(extra, 'w') as f:
+            f.write('keep')
+        self.mainwin.filename = fn
+        d = self.dialog
+        d.formatcombo.setCurrentIndex(d.formatcombo.findData('csv'))
+        d.dsbrowser.setCheckedDatasets(['x', 'img'])
+        orig = qt.QMessageBox.question
+        try:
+            qt.QMessageBox.question = staticmethod(
+                lambda *a, **k: qt.QMessageBox.StandardButton.No)
+            d.savebutton.click()
+            with open(extra) as f:
+                self.assertEqual(f.read(), 'keep')
+            self.assertFalse(os.path.exists(fn))
+            qt.QMessageBox.question = staticmethod(
+                lambda *a, **k: qt.QMessageBox.StandardButton.Yes)
+            d.savebutton.click()
+        finally:
+            qt.QMessageBox.question = orig
+        with open(extra) as f:
+            self.assertNotEqual(f.read(), 'keep')
 
     def testNothingChosenOrCancelled(self):
         d = self.dialog

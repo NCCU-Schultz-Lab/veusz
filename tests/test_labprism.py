@@ -87,7 +87,7 @@ class PrismTest(unittest.TestCase):
         self.assertIsNone(doc.data['WT'].serr)
 
     def testFormats(self):
-        tab = labprism.Table('t', 'XY', 'numbers', 'CV', 1)
+        labprism.Table('t', 'XY', 'numbers', 'CV', 1)
         col = labprism.Column('YColumn', 'y', [
             [('10', False), ('20', False)], [('10', False), ('5', False)]])
         out = labprism._ycolumn(col, 'CV', 2, 'mean and SD', False)
@@ -109,6 +109,15 @@ class PrismTest(unittest.TestCase):
                 ci.ImportFilePlugin('Lab Prism pzfx', fn)
         finally:
             os.unlink(fn)
+
+    def testEntitiesRefused(self):
+        import io
+        bomb = (b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">'
+                b'<!ENTITY b "&a;&a;&a;&a;">]><GraphPadPrismFile>&b;'
+                b'</GraphPadPrismFile>')
+        with self.assertRaises(Exception) as cm:
+            labprism.readTables(io.BytesIO(bomb))
+        self.assertIn('entities', str(cm.exception))
 
     def testPreview(self):
         from veusz.plugins.importplugin import ImportPluginParams

@@ -1,3 +1,54 @@
+# NCCU Schultz Lab build of Veusz
+
+**This is a modified version of [Veusz](https://veusz.github.io/).** It adds
+features used for teaching and research data analysis in the NCCU Schultz Lab:
+extra data import formats, fit reports, signal and peak tools, more plot
+types and export options. It is not made or supported by the Veusz authors,
+so please do not report problems with it to them.
+
+Changes from Veusz 4.2.1 were made by the NCCU Schultz Lab from December
+2026 onwards; every change and its date is in this repository's git history,
+and Python files changed from the original say so in their header. Like Veusz, it is
+free software under the GNU General Public License, version 2 or later (see
+`COPYING`).
+
+- **Installing:** `Documents/installing-lab-build.md`
+- **What the lab additions are:** the guides in `Documents/`, listed below
+- **Opening lab documents in standard Veusz:**
+  `Documents/standard-veusz-compatibility.md`
+- **What behaves differently from standard Veusz:**
+  `Documents/behaviour-changes.md`
+
+| Guide | Feature |
+| --- | --- |
+| `Documents/contour-image-colorbar.md` | Contour, image and colorbar options, page background, transparent export |
+| `Documents/2d-data-plugins.md` | 2D data plugins: gridding scattered points, KDE density, smoothing, resampling, cropping, line profiles |
+| `Documents/format-copy-paste.md` | Copy Format and Paste Format |
+| `Documents/inplace-text-edit.md` | Editing axis labels, text labels and key text in place |
+| `Documents/lab-plugins.md` | The Lab menus, optional packages and test fixtures |
+| `Documents/lab-csv-import.md` | Lab CSV import |
+| `Documents/excel-import.md` | Excel `.xlsx` import |
+| `Documents/lab-jcamp-import.md` | JCAMP-DX import |
+| `Documents/lab-prism-import.md` | Prism `.pzfx` import |
+| `Documents/signal-tools.md` | Smoothing, derivative, integral, interpolation, FFT, normalization |
+| `Documents/fill-between.md` | Filling between two curves |
+| `Documents/offset-curves.md` | Offsetting curves for waterfall plots |
+| `Documents/undo-history.md` | Undo history size |
+| `Documents/fit-presets-bounds.md` | Fit presets and parameter bounds |
+| `Documents/fit-report.md` | Fit report: errors, R-squared, residuals, confidence band |
+| `Documents/violin-pie-stats.md` | Violin plots, pie charts, statistics table |
+| `Documents/lab-peaks.md` | Baseline, peak finding, peak table, multi-peak fit |
+| `Documents/figure-export.md` | Copy page as picture, export presets, batch export |
+| `Documents/standard-veusz-compatibility.md` | Saving a copy for standard Veusz |
+| `Documents/behaviour-changes.md` | Where this build behaves differently from standard Veusz |
+
+This build does not check the Veusz website for updates, does not send usage
+statistics, and does not send crash reports to the Veusz authors.
+
+The original Veusz README follows.
+
+---
+
 # [Veusz 4.2.1](https://veusz.github.io/)
 
 Veusz is a scientific plotting package.  It is designed to produce

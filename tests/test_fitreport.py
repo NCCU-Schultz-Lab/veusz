@@ -13,6 +13,7 @@ Run with:
 import csv
 import io
 import math
+import json
 import os
 import sys
 import tempfile
@@ -404,8 +405,55 @@ class OutputTest(unittest.TestCase):
                 self.ref['x'], self.ref['y'], NISTMODELS['Misra1a'],
                 {'b1': 250., 'b2': 0.0005}, outDatasets=False)
             doFit(ci)
-        self.assertEqual(sorted(doc.data), ['x', 'y'])
+        # only the statistics, kept for the report
+        self.assertEqual(sorted(doc.data), ['fit1_fitstats', 'x', 'y'])
         self.assertNotIn('datasets', widget.getFitResult())
+
+    def test_no_overwrite(self):
+        """A dataset the fit did not make is not overwritten."""
+        doc, ci, widget = makeFit(
+            self.ref['x'], self.ref['y'], NISTMODELS['Misra1a'],
+            {'b1': 250., 'b2': 0.0005})
+        ci.SetData('fit1_lo', [42., 43.])
+        with UseFitter(False), Quiet():
+            doFit(ci)
+        self.assertEqual(list(doc.data['fit1_lo'].data), [42., 43.])
+        res = widget.getFitResult()
+        self.assertEqual(res['datasets']['lo'], 'fit1_lo_2')
+        self.assertEqual(len(doc.data['fit1_lo_2'].data), 50)
+
+        # fitting again reuses the fit's own datasets
+        with UseFitter(False), Quiet():
+            doFit(ci)
+        self.assertNotIn('fit1_lo_3', doc.data)
+        self.assertEqual(list(doc.data['fit1_lo'].data), [42., 43.])
+
+    def test_saved_text_portable(self):
+        """The saved document uses no setting unknown to standard
+        Veusz, and the report still loads from it."""
+        with UseFitter(False):
+            doFit(self.ci)
+        with tempfile.TemporaryDirectory() as tmp:
+            fname = os.path.join(tmp, 'fit.vsz')
+            self.ci.Save(fname)
+            with open(fname, encoding='utf-8') as f:
+                text = f.read()
+        self.assertNotIn('fitResult', text)
+        self.assertIn("SetDataText('fit1_fitstats'", text)
+
+    def test_old_document_setting(self):
+        """Statistics stored by earlier versions are still read, and
+        are not saved again."""
+        with UseFitter(False):
+            doFit(self.ci)
+        result = self.widget.getFitResult()
+        self.doc.applyOperation(
+            document.OperationDatasetDelete('fit1_fitstats'))
+        self.assertIsNone(self.widget.getFitResult())
+        self.ci.Set('/page1/graph1/fit1/fitResult', json.dumps(result))
+        self.assertEqual(self.widget.getFitResult(), result)
+        self.assertNotIn(
+            'fitResult', self.widget.settings.saveText(False))
 
     def test_fit_range(self):
         """Residuals cover all points even if only a range is fitted."""
@@ -527,6 +575,44 @@ class OutputTest(unittest.TestCase):
         self.assertEqual(res['dof'], 0)
         self.assertIn('n/a', widget.getFitReport())
 
+class ConsoleOutputTest(unittest.TestCase):
+    """Only the report is printed unless every step is asked for."""
+
+    def output(self, verbose, useminuit):
+        from veusz import setting
+        ref = readNIST('Misra1a')
+        saved = setting.settingdb['fit_verbose']
+        setting.settingdb['fit_verbose'] = verbose
+        out = io.StringIO()
+        try:
+            with UseFitter(useminuit):
+                doc, ci, widget = makeFit(
+                    ref['x'], ref['y'], NISTMODELS['Misra1a'],
+                    {'b1': 250., 'b2': 0.0005})
+                savedout = sys.stdout, sys.stderr
+                sys.stdout = sys.stderr = out
+                try:
+                    ci.Action('fit', '/page1/graph1/fit1')
+                finally:
+                    sys.stdout, sys.stderr = savedout
+        finally:
+            setting.settingdb['fit_verbose'] = saved
+        return out.getvalue(), widget.getFitReport()
+
+    def test_quiet_builtin(self):
+        quiet, report = self.output(False, False)
+        loud, report2 = self.output(True, False)
+        self.assertIn(report.splitlines()[0], quiet)
+        self.assertLess(len(quiet.splitlines()), len(loud.splitlines()))
+        self.assertEqual(report, report2)
+
+    @unittest.skipIf(fitmod.minuit is None, 'iminuit not installed')
+    def test_quiet_minuit(self):
+        quiet, report = self.output(False, True)
+        self.assertNotIn('Fitting via Minuit', quiet)
+        loud, report = self.output(True, True)
+        self.assertIn('Fitting via Minuit', loud)
+
 class ReportDockTest(unittest.TestCase):
     """The docked report panel."""
 
@@ -582,6 +668,23 @@ class ReportDockTest(unittest.TestCase):
         # choose the other one, as the tree selection does
         self.dock.selectedWidgets([self.widget], None)
         self.assertIn('b1*(1-exp(-b2*x))', self.dock.reportText())
+
+    def test_no_autoshow(self):
+        from veusz import setting
+        self.dock.hide()
+        self.dock.mainwin = object()   # as if docked in a window
+        saved = setting.settingdb['fit_report_autoshow']
+        setting.settingdb['fit_report_autoshow'] = False
+        try:
+            with UseFitter(False):
+                doFit(self.ci)
+        finally:
+            setting.settingdb['fit_report_autoshow'] = saved
+            self.dock.mainwin = None
+        self.assertTrue(self.dock.isHidden())
+        # but the report is up to date when opened
+        self.dock.show()
+        self.assertIn('238.94213', self.dock.reportText())
 
     def test_hidden_then_shown(self):
         self.dock.hide()
