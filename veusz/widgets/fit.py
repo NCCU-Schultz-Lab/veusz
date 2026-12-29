@@ -172,6 +172,27 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
     vals = {name:m.values[name] for name in names}
     return vals, retchi2, dof
 
+class _UnsavedStr(setting.Str):
+    """A string setting which is never written to a saved document."""
+
+    def saveText(self, saveall, rootname=''):
+        return ''
+
+def _decodeStats(ds):
+    """Return the fit statistics in a text dataset ds, or None."""
+    if not isinstance(ds, datasets.DatasetText):
+        return None
+    vals = ds.data
+    if len(vals) != 1:
+        return None
+    try:
+        result = json.loads(vals[0])
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(result, dict) or 'names' not in result:
+        return None
+    return result
+
 class Fit(FunctionPlotter):
     """A plotter to fit a function to data."""
 
@@ -290,12 +311,13 @@ class Fit(FunctionPlotter):
             descr=_('Output reduced-chi-squared from fitting'),
             usertext=_('Fit reduced &chi;<sup>2</sup>')),
             13, readonly=True )
-        # the statistics of the last fit as JSON text. This is a
-        # hidden setting (not a read-only one) so that it is saved
-        # in the document.
-        s.add( setting.Str(
+        # Documents saved by earlier versions of this build stored the
+        # statistics of the last fit here. It is still read, but never
+        # written: fit statistics now go in a text dataset, which any
+        # copy of Veusz can load.
+        s.add( _UnsavedStr(
             'fitResult', '',
-            descr=_('Statistics of the last fit'),
+            descr=_('Statistics of the last fit (old documents only)'),
             usertext=_('Fit result'),
             hidden=True) )
 
@@ -436,11 +458,34 @@ class Fit(FunctionPlotter):
             return
         self.applyPreset(name)
 
+    def statsDatasetName(self):
+        """Name of the text dataset holding the statistics of the last
+        fit of this widget, or None if there isn't one."""
+        prefix = self.outputPrefix()
+        data = self.document.data
+        base = prefix + '_fitstats'
+        names = [base] + sorted(
+            n for n in data if n.startswith(base + '_'))
+        for name in names:
+            result = _decodeStats(data.get(name))
+            if result is None:
+                continue
+            # the plain name belongs to this widget even if the widget
+            # was moved; numbered names must name this widget
+            if name == base or result.get('widget') == self.path:
+                return name
+        return None
+
     def getFitResult(self):
         """Return dict of the statistics from the last fit, or None.
 
         See utils.fitstats.fitStatistics for the contents.
         """
+        name = self.statsDatasetName()
+        if name is not None:
+            return _decodeStats(self.document.data[name])
+
+        # documents from earlier versions kept them in a setting
         text = self.settings.fitResult
         if not text:
             return None
@@ -462,9 +507,14 @@ class Fit(FunctionPlotter):
         except (KeyError, ValueError, TypeError, IndexError):
             return ''
 
+    def outputPrefix(self):
+        """Start of the names of datasets written by fitting."""
+        return self.settings.outPrefix.strip() or self.name
+
     def outputDatasetNames(self):
-        """Names of the datasets written by fitting."""
-        prefix = self.settings.outPrefix.strip() or self.name
+        """Names of the datasets written by fitting (before any are
+        renamed to avoid overwriting other datasets)."""
+        prefix = self.outputPrefix()
         return {
             'resid': prefix + '_resid',
             'bandx': prefix + '_bandx',
@@ -472,6 +522,34 @@ class Fit(FunctionPlotter):
             'lo': prefix + '_lo',
             'hi': prefix + '_hi',
         }
+
+    def ownedDatasetNames(self):
+        """Names of the datasets this widget wrote at its last fit,
+        which it may overwrite at the next one."""
+        owned = set()
+        name = self.statsDatasetName()
+        if name is not None:
+            owned.add(name)
+            result = _decodeStats(self.document.data[name])
+            owned.update((result.get('datasets') or {}).values())
+        return owned
+
+    def freeDatasetName(self, name, owned, taken):
+        """Return name, or name with a number added, so that an
+        existing dataset not written by this widget is not
+        overwritten."""
+        data = self.document.data
+        cand = name
+        i = 2
+        while cand in taken or (cand in data and cand not in owned):
+            cand = '%s_%i' % (name, i)
+            i += 1
+        if cand != name:
+            self.document.log(
+                _('Fit: dataset "%s" already exists and was not made by '
+                  'this fit, so the output is called "%s"') % (name, cand))
+        taken.add(cand)
+        return cand
 
     def updateOutputLabel(self, ops, vals, chi2, dof, result=None):
         """Use best fit parameters to update text label."""
@@ -748,16 +826,31 @@ class Fit(FunctionPlotter):
             result['fitter'] = fitter
             result['weighting'] = weighting
 
+            owned = self.ownedDatasetNames()
+            taken = set()
             if s.outDatasets:
                 result['datasets'] = self.makeOutputDatasets(
-                    operations, evalfunc, result, xall, yall, xvals)
+                    operations, evalfunc, result, xall, yall, xvals,
+                    owned, taken)
 
             # print in the console, as for the Minuit results
             print(utils.fitstats.formatReport(result))
 
-        operations.append( document.OperationSettingSet(
-            s.get('fitResult'),
-            '' if result is None else json.dumps(result)) )
+            # keep the statistics in a text dataset, which is saved in
+            # the document and loads in any copy of Veusz
+            statsname = self.freeDatasetName(
+                self.outputPrefix() + '_fitstats', owned, taken)
+            operations.append( document.OperationDatasetSet(
+                statsname, datasets.DatasetText(data=[json.dumps(result)])) )
+        else:
+            # remove statistics of an earlier fit, which no longer apply
+            name = self.statsDatasetName()
+            if name is not None:
+                operations.append(document.OperationDatasetDelete(name))
+
+        if s.fitResult:
+            operations.append(
+                document.OperationSettingSet(s.get('fitResult'), ''))
 
         self.updateOutputLabel(operations, vals, chi2, dof, result=result)
 
@@ -767,11 +860,20 @@ class Fit(FunctionPlotter):
 
         fitnotifier.sigFitted.emit(self)
 
-    def makeOutputDatasets(self, ops, evalfunc, result, xall, yall, xfit):
+    def makeOutputDatasets(self, ops, evalfunc, result, xall, yall, xfit,
+                           owned=(), taken=None):
         """Add operations to make the residuals and confidence band
-        datasets. Returns dict of names of datasets made."""
+        datasets. Returns dict of names of datasets made.
 
-        names = self.outputDatasetNames()
+        Existing datasets are only overwritten if they are in owned
+        (written by the last fit of this widget); otherwise a free
+        name is used. Names used are added to taken."""
+
+        taken = set() if taken is None else taken
+        names = {
+            key: self.freeDatasetName(name, owned, taken)
+            for key, name in self.outputDatasetNames().items()
+        }
         params = N.array(result['values'])
 
         with N.errstate(all='ignore'):

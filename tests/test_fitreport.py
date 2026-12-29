@@ -13,6 +13,7 @@ Run with:
 import csv
 import io
 import math
+import json
 import os
 import sys
 import tempfile
@@ -404,8 +405,55 @@ class OutputTest(unittest.TestCase):
                 self.ref['x'], self.ref['y'], NISTMODELS['Misra1a'],
                 {'b1': 250., 'b2': 0.0005}, outDatasets=False)
             doFit(ci)
-        self.assertEqual(sorted(doc.data), ['x', 'y'])
+        # only the statistics, kept for the report
+        self.assertEqual(sorted(doc.data), ['fit1_fitstats', 'x', 'y'])
         self.assertNotIn('datasets', widget.getFitResult())
+
+    def test_no_overwrite(self):
+        """A dataset the fit did not make is not overwritten."""
+        doc, ci, widget = makeFit(
+            self.ref['x'], self.ref['y'], NISTMODELS['Misra1a'],
+            {'b1': 250., 'b2': 0.0005})
+        ci.SetData('fit1_lo', [42., 43.])
+        with UseFitter(False), Quiet():
+            doFit(ci)
+        self.assertEqual(list(doc.data['fit1_lo'].data), [42., 43.])
+        res = widget.getFitResult()
+        self.assertEqual(res['datasets']['lo'], 'fit1_lo_2')
+        self.assertEqual(len(doc.data['fit1_lo_2'].data), 50)
+
+        # fitting again reuses the fit's own datasets
+        with UseFitter(False), Quiet():
+            doFit(ci)
+        self.assertNotIn('fit1_lo_3', doc.data)
+        self.assertEqual(list(doc.data['fit1_lo'].data), [42., 43.])
+
+    def test_saved_text_portable(self):
+        """The saved document uses no setting unknown to standard
+        Veusz, and the report still loads from it."""
+        with UseFitter(False):
+            doFit(self.ci)
+        with tempfile.TemporaryDirectory() as tmp:
+            fname = os.path.join(tmp, 'fit.vsz')
+            self.ci.Save(fname)
+            with open(fname, encoding='utf-8') as f:
+                text = f.read()
+        self.assertNotIn('fitResult', text)
+        self.assertIn("SetDataText('fit1_fitstats'", text)
+
+    def test_old_document_setting(self):
+        """Statistics stored by earlier versions are still read, and
+        are not saved again."""
+        with UseFitter(False):
+            doFit(self.ci)
+        result = self.widget.getFitResult()
+        self.doc.applyOperation(
+            document.OperationDatasetDelete('fit1_fitstats'))
+        self.assertIsNone(self.widget.getFitResult())
+        self.ci.Set('/page1/graph1/fit1/fitResult', json.dumps(result))
+        self.assertEqual(self.widget.getFitResult(), result)
+        self.assertNotIn(
+            'fitResult', self.widget.settings.saveText(False))
 
     def test_fit_range(self):
         """Residuals cover all points even if only a range is fitted."""

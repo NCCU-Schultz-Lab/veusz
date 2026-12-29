@@ -28,9 +28,11 @@ Selecting a fit widget in the editing window switches the report to that fit.
 **Copy** puts the report on the clipboard as text. **Save as CSV...** writes
 the same numbers, at full precision, as a table for a spreadsheet.
 
-The report is stored in the document, so a file you save and reopen still
-shows the errors of its fits without fitting again. Undo takes back a fit and
-its report together.
+The report is stored in the document, as a one-line text dataset called
+`fit1_fitstats` (after the fit widget's name), so a file you save and reopen
+still shows the errors of its fits without fitting again. Because it is an
+ordinary text dataset, the document still opens in standard Veusz. Undo takes
+back a fit and its report together.
 
 ## How the errors are calculated
 
@@ -60,7 +62,9 @@ Thurber) in `tests/test_fitreport.py`.
 
 Each fit writes these datasets, named after the fit widget (here `fit1`).
 They are replaced every time the fit is run again, so plots made from them
-follow the fit.
+follow the fit. A fit never overwrites a dataset it did not make itself: if
+you already have a dataset called, say, `fit1_lo`, the fit writes
+`fit1_lo_2` instead and says so in the console.
 
 | Dataset | Contents |
 | --- | --- |
@@ -80,7 +84,7 @@ Settings of the fit widget which control this:
 | Setting | Meaning |
 | --- | --- |
 | *Confidence level* | Level of the band and the parameter intervals in percent (default 95) |
-| *Output datasets* | Turn the datasets off if you do not want them |
+| *Output datasets* | Turn the datasets off if you do not want them (the `fit1_fitstats` dataset holding the report is still written) |
 | *Dataset prefix* | Start of the dataset names, if you want something other than the widget's name (useful when two graphs both have a `fit1`) |
 | *Label format* | What is written to the *Output label*: values only (as before), values ± standard errors with R², or those plus adjusted R² and N |
 
