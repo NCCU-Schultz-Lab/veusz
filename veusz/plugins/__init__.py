@@ -34,6 +34,7 @@ from . import labplot
 from . import labimport
 from . import labjcamp
 from . import labprism
+from . import labsignal
 from . import labpeaks
 from . import labstats
 

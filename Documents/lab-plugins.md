@@ -20,7 +20,7 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | `labjcamp.py` | Import plugin *Lab JCAMP-DX* (see `lab-jcamp-import.md`) |
 | `labprism.py` | Import plugin *Lab Prism pzfx* (see `lab-prism-import.md`); reads the XML with the standard library, so the `pzfx` package is not needed |
 | `labstats.py` | Statistics tools (now: *Statistics table*, see `violin-pie-stats.md`) |
-| `labsignal.py` | Signal-processing dataset plugins (planned) |
+| `labsignal.py` | Signal-processing dataset plugins: smoothing, derivative, integral, interpolation, FFT and normalization (see `signal-tools.md`) |
 | `labpeaks.py` | Baseline, peak finding, peak table and multi-peak fit (see `lab-peaks.md`) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
