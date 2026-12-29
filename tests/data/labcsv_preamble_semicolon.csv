@@ -1,0 +1,12 @@
+Instrument: Spectrometer 2
+Operator;J. Doe
+Date;2026-12-01
+
+Wavelength;Intensity;Intensity SD
+nm;µW;µW
+400,5;1,25;0,05
+401,0;1,30;0,06
+401,5;1,28;0,05
+402,0;1,35;0,07
+
+End of data

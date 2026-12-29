@@ -1,0 +1,8 @@
+Time,Absorbance,+-,Sample,Temperature
+s,a.u.,,,degC
+run 1,blank corrected,,,
+0,0.10,0.01,A,25.0
+1,0.15,0.01,A,25.1
+2,0.21,0.02,B,
+3,#N/A,0.02,B,25.3
+4,0.30,0.03,C,25.2
