@@ -30,5 +30,8 @@ from .mime import *
 from . import formatcopy
 from .painthelper import *
 from .export import AsyncExport, printDialog
+from . import exportpresets
+from . import pageclipboard
+from . import batchexport
 from .dbusinterface import *
 from .loader import loadDocument, executeScript, LoadError

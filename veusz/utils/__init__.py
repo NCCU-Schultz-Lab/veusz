@@ -24,6 +24,7 @@ from .version import *
 from .textrender import Renderer, FontMetrics, latexEscape
 from .safe_eval import compileChecked, SafeEvalException
 from .fitlm import fitLM
+from . import fitstats
 
 from .utilfuncs import *
 from .points import getPointPainterPath, MarkerCodes, plotMarkers, \

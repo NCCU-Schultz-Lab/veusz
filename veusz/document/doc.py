@@ -214,12 +214,23 @@ class Document(qt.QObject):
             self.historybatch[-1].addOperation(operation)
         else:
             # standard mode
-            self.historyundo = self.historyundo[-9:] + [operation]
+            self.historyundo.append(operation)
+            self._trimUndoHistory()
 
         if not redoing:
             self.historyredo = []
 
         return retn
+
+    def _trimUndoHistory(self):
+        """Drop the oldest undo operations beyond the size in the
+        preferences."""
+        try:
+            depth = max(int(setting.settingdb['undo_depth']), 1)
+        except (TypeError, ValueError):
+            depth = 50
+        if len(self.historyundo) > depth:
+            del self.historyundo[:-depth]
 
     def batchHistory(self, batch):
         """Enable/disable batch history mode.

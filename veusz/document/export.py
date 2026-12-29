@@ -106,12 +106,12 @@ class ExportBitmapRunnable(ExportRunnable):
                 self.aexport.transparent and fmt in ('tiff', 'webp')):
             # transparent output
             image = qt.QImage(
-                int(size[0]), int(size[1]),
+                int(round(size[0])), int(round(size[1])),
                 qt.QImage.Format.Format_ARGB32_Premultiplied)
         else:
             # non transparent output
             image = qt.QImage(
-                int(size[0]), int(size[1]),
+                int(round(size[0])), int(round(size[1])),
                 qt.QImage.Format.Format_RGB32)
             backqcolor.setAlpha(255)
 

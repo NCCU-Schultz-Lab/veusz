@@ -477,6 +477,21 @@ class BoundsTest(DocTest):
                 # fixed parameters do not use up degrees of freedom
                 self.assertEqual(self.ci.Get('fit1/dof'), 200-2)
 
+    def testReportShowsFixed(self):
+        """Done-when: the fit report shows fixed parameters as fixed."""
+        for fitter in fitterNames():
+            with self.subTest(fitter=fitter):
+                self.preset('Gaussian')
+                self.ci.Set('fit1/bounds', {'y0': {'fixed': True}})
+                with Fitters(fitter):
+                    self.runFit()
+                lines = [
+                    l for l in self.fit.getFitReport().split('\n')
+                    if l.strip().startswith('y0')]
+                self.assertTrue(lines)
+                self.assertIn('(fixed)', lines[0])
+                self.assertEqual(self.fit.getFitResult()['dof'], 200-3)
+
     def testFixedWithBounds(self):
         for fitter in fitterNames():
             with self.subTest(fitter=fitter):
