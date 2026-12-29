@@ -1,0 +1,110 @@
+# Lab plugins: layout, optional packages and tests
+
+This fork keeps its own plugins apart from the built-in ones, so they are easy
+to find in the menus and easy to keep out of anything sent upstream.
+
+## Where lab plugins go
+
+Each group of lab plugins is a module in `veusz/plugins/`, imported in
+`veusz/plugins/__init__.py` and appended to the matching registry
+(`datasetpluginregistry`, `toolspluginregistry` or `importpluginregistry`).
+
+| Module | What it holds |
+| --- | --- |
+| `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
+| `labtools.py` | General dataset plugins (now: *Scale to range*) |
+| `labimport.py` | Import plugins (planned) |
+| `labsignal.py` | Signal-processing dataset plugins (planned) |
+
+Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
+appear under **Data → Operations → Lab** or **Tools → Lab**:
+
+```python
+from .labdeps import LAB_MENU
+
+class MyPlugin(DatasetPlugin):
+    menu = (LAB_MENU, _('My operation'),)
+    name = 'Lab my operation'   # unique; used in saved documents
+```
+
+Start the `name` of a lab plugin with `Lab` so it cannot clash with a built-in
+or upstream plugin. Import plugins have no menu; they are listed in the import
+dialog.
+
+## Optional packages
+
+Veusz must start with none of the lab's extra packages installed. A lab plugin
+module never imports one at the top of the file. Instead it uses `labdeps`:
+
+```python
+from .labdeps import LAB_MENU, describe, require
+
+class ExcelThing(ImportPlugin):
+    name = 'Lab Excel thing'
+    description = describe(_('Read an Excel workbook'), 'openpyxl')
+
+    def doImport(self, params):
+        openpyxl = require('openpyxl', self.name, ImportPluginException)
+        ...
+```
+
+| Function | Does |
+| --- | --- |
+| `optional(name)` | Returns the module, or `None` if it is not installed (cached) |
+| `available(*names)` | `True` if all are installed |
+| `missing(*names)` | List of those not installed |
+| `require(name, what=None, exception=ImportError)` | Returns the module, or raises `exception` with "*what* needs package *name*: pip install *pip-name* (then restart Veusz)" |
+| `describe(text, *names)` | `text`, plus "(Needs package *name*: pip install …)" for each missing package; use it for plugin descriptions so the menu tooltip and plugin dialog say so up front |
+| `missingMessage(name, what=None)` | Just the message |
+
+Packages it knows the pip names for are listed in `KNOWN_PACKAGES`:
+`openpyxl` (Excel `.xlsx`), `scipy` (fitting, filters, signal processing) and
+`pzfx` (Prism `.pzfx`). Other names are passed to pip as they are.
+
+Raise the plugin's own exception type (`DatasetPluginException`,
+`ToolsPluginException` or `ImportPluginException`) so Veusz shows the message
+in a dialog box rather than a crash report.
+
+## Tests and fixture files
+
+* Fixture files go in `tests/data/`. They are tiny and invented; never commit
+  real lab data. `tests/data/make_fixtures.py` recreates them (the `.xlsx`
+  needs openpyxl). Now there are:
+  * `lab_header_rows.csv`: three header rows (names, units, comments) then data
+  * `lab_three_sheets.xlsx`: sheets *Kinetics* (names and units rows, then
+    data), *Notes* and *Empty*
+  * `lab_table.pzfx`: one XY table in Prism XML
+* Unit tests are plain `unittest` files, like `tests/test_labplugins.py`.
+  Run one with:
+
+  ```
+  cd tests
+  PYTHONPATH=.. QT_QPA_PLATFORM=offscreen python test_labplugins.py
+  ```
+
+  Skip a test that needs an optional package with
+  `@unittest.skipUnless(labdeps.available('openpyxl'), 'needs openpyxl')`.
+* Rendering tests go in `tests/selftests/` with a comparison file in
+  `tests/comparison/`, and run in `tests/runselftest.py` like the rest. Name a
+  test `scipy_*.vsz` or `openpyxl_*.vsz` if it needs that package; the self
+  test skips it when the package is missing. `lab_scaletorange.vsz` is the
+  first one.
+
+`test_labplugins.py` also checks that Veusz loads its plugins and main window
+with openpyxl, scipy and pzfx all blocked, so a stray top-level import fails
+the tests.
+
+## Build notes
+
+The lab build is the normal Veusz build (see `INSTALL.md`) plus these optional
+packages, installed into the same Python environment:
+
+```
+pip install openpyxl scipy
+pip install pzfx        # only for reading Prism .pzfx files, when that lands
+```
+
+None are needed to build or start Veusz. A feature whose package is missing
+says which package to install when you use it; restart Veusz after installing.
+To run the self test as a check both ways, run it once in an environment with
+the packages and once without.

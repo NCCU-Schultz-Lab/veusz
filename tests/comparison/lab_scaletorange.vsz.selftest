@@ -1,0 +1,136 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="425.197pt" height="425.197pt" viewBox="0 0 531.496 531.496" version="1.1"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink">
+<desc>Veusz output document</desc>
+<defs>
+<clipPath id="c0">
+<path d="m0,0l531.4,0l0,531.4l-531.4,0l0,-531.4"/>
+</clipPath>
+<clipPath id="c1">
+<path d="m365.4,410l35.4,0l0,17.5l-35.4,0l0,-17.5"/>
+</clipPath>
+<clipPath id="c2">
+<path d="m365.4,427.5l35.4,0l0,17.5l-35.4,0l0,-17.5"/>
+</clipPath>
+<clipPath id="c3">
+<path d="m60.2,7l464.1,0l0,464.1l-464.1,0l0,-464.1"/>
+</clipPath>
+</defs>
+<g stroke-linejoin="bevel" stroke-linecap="square" stroke="#000000" fill-rule="evenodd">
+<g clip-path="url(#c0)">
+<g fill="#ffffff" stroke-width="0.6">
+<path d="m60.2,7l464.1,0l0,464.1l-464.1,0l0,-464.1"/>
+</g>
+<g fill="#ffffff" stroke="none" stroke-width="1">
+<path d="m347.9,401.2l158.9,0l0,52.5l-158.9,0l0,-52.5" id="p0"/>
+</g>
+<g fill="none" stroke-width="0.6">
+<use xlink:href="#p0"/>
+</g>
+</g>
+<g clip-path="url(#c1)">
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M383.1,411.7l0,14"/>
+<path d="M383.1,418.7l0,0"/>
+</g>
+<g fill="none" stroke-width="0.6">
+<path d="M365.4,418.7l35.4,0"/>
+</g>
+<g fill="#000000" stroke-linejoin="miter" stroke-width="0.6">
+<g transform="translate(383.1,418.7)">
+<path d="m3.7,0c0,2,-1.6,3.7,-3.7,3.7c-2,0,-3.7,-1.6,-3.7,-3.7c0,-2,1.6,-3.7,3.7,-3.7c2,0,3.7,1.6,3.7,3.7" id="p2"/>
+</g>
+</g>
+</g>
+<g fill="none" stroke-width="1">
+<text x="418.4" y="411.7" font-size="14pt" fill="#000000">A scaled</text>
+</g>
+<g clip-path="url(#c2)">
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M383.1,436.2l0,0"/>
+</g>
+<g fill="none" stroke-width="0.6">
+<path d="M365.4,436.2l35.4,0"/>
+</g>
+<g fill="#000000" stroke-linejoin="miter" stroke-width="0.6">
+<g transform="translate(383.1,436.2)">
+<path d="m-3.7,-3.7l7.5,0l0,7.5l-7.5,0l0,-7.5" id="p1"/>
+</g>
+</g>
+</g>
+<g fill="none" stroke-width="1">
+<text x="418.4" y="429.2" font-size="14pt" fill="#000000">B scaled</text>
+</g>
+<g clip-path="url(#c3)">
+<g fill="none" stroke-width="0.6">
+<polyline fill="none" points="60.2,462.8 153,378.4 245.9,251.8 338.7,167.4 431.5,108.3 524.4,83"/>
+</g>
+<g fill="#000000" stroke-linejoin="miter" stroke-width="0.6">
+<use xlink:href="#p1" x="60.2" y="462.8"/>
+<use xlink:href="#p1" x="153" y="378.4"/>
+<use xlink:href="#p1" x="245.9" y="251.8"/>
+<use xlink:href="#p1" x="338.7" y="167.4"/>
+<use xlink:href="#p1" x="431.5" y="108.3"/>
+<use xlink:href="#p1" x="524.4" y="83"/>
+</g>
+<g fill="none" stroke-width="0.6">
+<polyline fill="none" points="60.2,462.8 153,357.3 245.9,251.8 338.7,167.4 431.5,104.1 524.4,83"/>
+</g>
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M60.2,471.2l0,-21M153,365.7l0,-21M245.9,264.4l0,-29.5M338.7,180l0,-29.5M431.5,121l0,-37.9M524.4,99.9l0,-37.9"/>
+</g>
+<g fill="#000000" stroke-linejoin="miter" stroke-width="0.6">
+<use xlink:href="#p2" x="60.2" y="462.8"/>
+<use xlink:href="#p2" x="153" y="357.3"/>
+<use xlink:href="#p2" x="245.9" y="251.8"/>
+<use xlink:href="#p2" x="338.7" y="167.4"/>
+<use xlink:href="#p2" x="431.5" y="104.1"/>
+<use xlink:href="#p2" x="524.4" y="83"/>
+</g>
+</g>
+<g clip-path="url(#c0)">
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M60.2,471.2l0,-464.1"/>
+<path d="M60.2,462.8l3.7,0M60.2,443.8l3.7,0M60.2,424.8l3.7,0M60.2,405.8l3.7,0M60.2,386.8l3.7,0M60.2,367.8l3.7,0M60.2,348.8l3.7,0M60.2,329.8l3.7,0M60.2,310.9l3.7,0M60.2,291.9l3.7,0M60.2,272.9l3.7,0M60.2,253.9l3.7,0M60.2,234.9l3.7,0M60.2,215.9l3.7,0M60.2,196.9l3.7,0M60.2,177.9l3.7,0M60.2,158.9l3.7,0M60.2,140l3.7,0M60.2,121l3.7,0M60.2,102l3.7,0M60.2,83l3.7,0M60.2,64l3.7,0M60.2,45l3.7,0M60.2,26l3.7,0M60.2,7l3.7,0"/>
+<path d="M60.2,462.8l7.5,0M60.2,386.8l7.5,0M60.2,310.9l7.5,0M60.2,234.9l7.5,0M60.2,158.9l7.5,0M60.2,83l7.5,0M60.2,7l7.5,0"/>
+</g>
+<g fill="none" stroke-width="1">
+<g transform="matrix(0 -1 1 0 21.7 296)">
+<text x="0" y="0" font-size="14pt" fill="#000000">Scaled signal</text>
+</g>
+<text x="47.9" y="471.5" font-size="14pt" fill="#000000">0</text>
+<text x="30.4" y="395.6" font-size="14pt" fill="#000000">0.2</text>
+<text x="30.4" y="319.6" font-size="14pt" fill="#000000">0.4</text>
+<text x="30.4" y="243.7" font-size="14pt" fill="#000000">0.6</text>
+<text x="30.4" y="167.7" font-size="14pt" fill="#000000">0.8</text>
+<text x="47.9" y="91.7" font-size="14pt" fill="#000000">1</text>
+<text x="30.4" y="21" font-size="14pt" fill="#000000">1.2</text>
+</g>
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M524.4,471.2l0,-464.1"/>
+<path d="M524.4,462.8l-3.7,0M524.4,443.8l-3.7,0M524.4,424.8l-3.7,0M524.4,405.8l-3.7,0M524.4,386.8l-3.7,0M524.4,367.8l-3.7,0M524.4,348.8l-3.7,0M524.4,329.8l-3.7,0M524.4,310.9l-3.7,0M524.4,291.9l-3.7,0M524.4,272.9l-3.7,0M524.4,253.9l-3.7,0M524.4,234.9l-3.7,0M524.4,215.9l-3.7,0M524.4,196.9l-3.7,0M524.4,177.9l-3.7,0M524.4,158.9l-3.7,0M524.4,140l-3.7,0M524.4,121l-3.7,0M524.4,102l-3.7,0M524.4,83l-3.7,0M524.4,64l-3.7,0M524.4,45l-3.7,0M524.4,26l-3.7,0M524.4,7l-3.7,0"/>
+<path d="M524.4,462.8l-7.5,0M524.4,386.8l-7.5,0M524.4,310.9l-7.5,0M524.4,234.9l-7.5,0M524.4,158.9l-7.5,0M524.4,83l-7.5,0M524.4,7l-7.5,0"/>
+<path d="M60.2,471.2l464.1,0"/>
+<path d="M60.2,471.2l0,-3.7M78.8,471.2l0,-3.7M97.3,471.2l0,-3.7M115.9,471.2l0,-3.7M134.5,471.2l0,-3.7M153,471.2l0,-3.7M171.6,471.2l0,-3.7M190.2,471.2l0,-3.7M208.7,471.2l0,-3.7M227.3,471.2l0,-3.7M245.9,471.2l0,-3.7M264.4,471.2l0,-3.7M283,471.2l0,-3.7M301.6,471.2l0,-3.7M320.1,471.2l0,-3.7M338.7,471.2l0,-3.7M357.3,471.2l0,-3.7M375.8,471.2l0,-3.7M394.4,471.2l0,-3.7M413,471.2l0,-3.7M431.5,471.2l0,-3.7M450.1,471.2l0,-3.7M468.7,471.2l0,-3.7M487.2,471.2l0,-3.7M505.8,471.2l0,-3.7M524.4,471.2l0,-3.7"/>
+<path d="M60.2,471.2l0,-7.5M153,471.2l0,-7.5M245.9,471.2l0,-7.5M338.7,471.2l0,-7.5M431.5,471.2l0,-7.5M524.4,471.2l0,-7.5"/>
+</g>
+<g fill="none" stroke-width="1">
+<text x="257.3" y="485.2" font-size="14pt" fill="#000000">Time (s)</text>
+<text x="55.8" y="476.5" font-size="14pt" fill="#000000">0</text>
+<text x="148.6" y="476.5" font-size="14pt" fill="#000000">1</text>
+<text x="241.5" y="476.5" font-size="14pt" fill="#000000">2</text>
+<text x="334.3" y="476.5" font-size="14pt" fill="#000000">3</text>
+<text x="427.1" y="476.5" font-size="14pt" fill="#000000">4</text>
+<text x="520" y="476.5" font-size="14pt" fill="#000000">5</text>
+</g>
+<g fill="none" stroke-linecap="butt" stroke-width="0.6">
+<path d="M60.2,7l464.1,0"/>
+<path d="M60.2,7l0,3.7M78.8,7l0,3.7M97.3,7l0,3.7M115.9,7l0,3.7M134.5,7l0,3.7M153,7l0,3.7M171.6,7l0,3.7M190.2,7l0,3.7M208.7,7l0,3.7M227.3,7l0,3.7M245.9,7l0,3.7M264.4,7l0,3.7M283,7l0,3.7M301.6,7l0,3.7M320.1,7l0,3.7M338.7,7l0,3.7M357.3,7l0,3.7M375.8,7l0,3.7M394.4,7l0,3.7M413,7l0,3.7M431.5,7l0,3.7M450.1,7l0,3.7M468.7,7l0,3.7M487.2,7l0,3.7M505.8,7l0,3.7M524.4,7l0,3.7"/>
+<path d="M60.2,7l0,7.5M153,7l0,7.5M245.9,7l0,7.5M338.7,7l0,7.5M431.5,7l0,7.5M524.4,7l0,7.5"/>
+</g>
+</g>
+</g>
+</svg>
