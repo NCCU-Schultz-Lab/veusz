@@ -107,6 +107,29 @@ in a dialog box rather than a crash report.
 with openpyxl, scipy and pzfx all blocked, so a stray top-level import fails
 the tests.
 
+### Running the whole suite
+
+Inside Veusz, **Tools > Lab > Run test suite** runs `runselftest.py` and every
+`tests/test_*.py`, each in its own process, and explains the outcome: which
+areas passed, which checks failed and what they were checking, which were
+skipped because an optional package is missing (with the install command), and
+which are skipped on purpose on this platform. **Copy report** puts the same
+report on the clipboard as text. It only works when Veusz runs from its source
+folder, since it needs `tests/`.
+
+The same report on the command line (from any folder):
+
+```
+python tests/labtestrunner.py
+```
+
+A new `tests/test_*.py` is picked up automatically. Its area name comes from
+the first line of its docstring ("Tests for X" gives "X") unless
+`FEATURE_NAMES` in `veusz/plugins/labtestsuite.py` names it; start each test
+method with a one-line docstring, since the report shows it as what was being
+checked. If a skip reason names a package listed in `PACKAGES` there (e.g.
+`'needs scipy'`), the report groups it under that package.
+
 ## Build notes
 
 The lab build is the normal Veusz build (see `INSTALL.md`) plus these optional

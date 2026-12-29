@@ -36,6 +36,7 @@ from . import labjcamp
 from . import labprism
 from . import labsignal
 from . import labpeaks
+from . import labtestsuite
 
 from .field import *
 from .datasetplugin import *
