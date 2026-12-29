@@ -418,17 +418,18 @@ class DatasetExpression(Dataset1DBase):
 
         return '\n'.join(text)
 
-def _clusterValues(vals):
+def _clusterValues(vals, tolerant=True):
     """Group values that are equal apart from small numerical noise.
 
     Returns (sorted cluster centres, index of cluster for each value).
 
-    Coordinates written out by instruments or simulation codes often
-    carry small rounding noise, so that values intended to be identical
-    differ slightly. Gaps between neighbouring sorted unique values are
-    treated as noise if they are much smaller than the other gaps (a
-    jump of at least a factor of 50 in the sorted list of gaps), or
-    are at the level of floating point precision.
+    Values closer than a tiny fraction of the data range (floating
+    point rounding) are always merged. If tolerant is True, gaps
+    between neighbouring sorted values are also treated as noise if
+    they are much smaller than the other gaps (a jump of at least a
+    factor of 50 in the sorted list of gaps). That guess is wrong for a
+    regular grid with one wide gap, so callers must check that a
+    tolerant clustering loses no points (see gridXYZ) before using it.
     """
 
     order = N.argsort(vals, kind='stable')
@@ -437,15 +438,17 @@ def _clusterValues(vals):
 
     span = svals[-1] - svals[0]
     eps = max(abs(svals[0]), abs(svals[-1]), span) * 1e-12
+    # rounding noise relative to the range of the data
+    tol = max(eps, span*1e-9)
 
-    tol = eps
-    nonzero = N.sort(gaps[gaps > eps])
-    if len(nonzero) > 1:
-        ratios = nonzero[1:] / nonzero[:-1]
-        jumps = N.nonzero(ratios >= 50)[0]
-        if len(jumps) > 0:
-            # merge everything below the largest jump in gap sizes
-            tol = max(tol, nonzero[jumps[N.argmax(ratios[jumps])]])
+    if tolerant:
+        nonzero = N.sort(gaps[gaps > tol])
+        if len(nonzero) > 1:
+            ratios = nonzero[1:] / nonzero[:-1]
+            jumps = N.nonzero(ratios >= 50)[0]
+            if len(jumps) > 0:
+                # merge everything below the largest jump in gap sizes
+                tol = max(tol, nonzero[jumps[N.argmax(ratios[jumps])]])
 
     # start new cluster where gap is larger than tolerance
     newcluster = N.concatenate(([True], gaps > tol))
@@ -461,12 +464,17 @@ def _clusterValues(vals):
     idx[order] = sortedidx
     return centres, idx
 
-def getGridAxis(data):
+# largest number of cells along an axis a regular grid with missing
+# values may be expanded to (beyond this, an irregular grid is used)
+_MAXREGULARCELLS = 10000
+
+def getGridAxis(data, tolerant=True):
     """Given a set of coordinate values for points on a grid, work out
     the grid along that axis.
 
     Values may be missing for some grid positions, values may have
-    small amounts of noise and the spacing may be irregular.
+    small amounts of noise (if tolerant is True) and the spacing may
+    be irregular.
 
     Returns (centres, indices, regular), where centres are the
     coordinates of the grid cells, indices give the cell of each input
@@ -487,31 +495,59 @@ def getGridAxis(data):
         raise DatasetExpressionException(
             'Non-finite coordinate values when constructing 2D dataset')
 
-    centres, idx = _clusterValues(data)
+    centres, idx = _clusterValues(data, tolerant=tolerant)
     if len(centres) < 2:
         raise DatasetExpressionException('Could not identify delta')
 
-    # is the grid regular (with possible missing values)?
+    # is the grid regular (with possible missing values)?  As in
+    # standard Veusz, a grid is regular if every step is a multiple of
+    # the smallest step; missing cells are then left blank.
     deltas = N.diff(centres)
     mindelta = deltas.min()
     ratios = deltas / mindelta
-    nearint = N.abs(ratios - N.round(ratios)) < 1e-2
-    # treat as regular if all steps are multiples of the smallest step,
-    # and most steps are the smallest step (i.e. only a few missing)
-    if N.all(nearint) and N.count_nonzero(N.round(ratios) == 1)*2 > len(ratios):
+    nearint = N.abs(ratios - N.round(ratios)) < 1e-3
+    if N.all(nearint):
         nsteps = int(round((centres[-1]-centres[0]) / mindelta))
-        step = (centres[-1]-centres[0]) / nsteps
-        if nsteps+1 > len(centres):
-            # regular, but with missing values
-            regcentres = centres[0] + N.arange(nsteps+1)*step
-            idx = N.round((centres[idx]-centres[0])/step).astype(N.intp)
-            idx = N.clip(idx, 0, nsteps)
-            centres = regcentres
-        else:
+        if nsteps+1 <= max(_MAXREGULARCELLS, 4*len(centres)):
+            step = (centres[-1]-centres[0]) / nsteps
+            if nsteps+1 > len(centres):
+                # regular, but with missing values
+                idx = N.round((centres[idx]-centres[0])/step).astype(N.intp)
+                idx = N.clip(idx, 0, nsteps)
             centres = centres[0] + N.arange(nsteps+1)*step
-        return centres, idx, True
+            return centres, idx, True
 
     return centres, idx, False
+
+def gridXYZ(xvals, yvals):
+    """Work out the 2D grid for points with coordinates xvals, yvals.
+
+    Small noise in the coordinates is tolerated only where treating it
+    as noise puts every point in its own cell; otherwise only rounding
+    noise is merged, so no point is ever lost by merging distinct
+    coordinates.
+
+    Returns ((xc, xidx, xreg), (yc, yidx, yreg), ncollisions), where
+    ncollisions is the number of points that share a cell with an
+    earlier point (points with identical coordinates).
+    """
+
+    xvals = N.ravel(xvals)
+    yvals = N.ravel(yvals)
+    best = None
+    for xtol, ytol in ((True, True), (True, False),
+                       (False, True), (False, False)):
+        xg = getGridAxis(xvals, tolerant=xtol)
+        yg = getGridAxis(yvals, tolerant=ytol)
+        if len(xg[1]) != len(yg[1]):
+            raise DatasetExpressionException(
+                'x and y must have the same length')
+        flatidx = xg[1] + yg[1]*len(xg[0])
+        ncollide = len(flatidx) - len(N.unique(flatidx))
+        if ncollide == 0:
+            return xg, yg, 0
+        best = (xg, yg, ncollide)
+    return best
 
 class Dataset2DXYZExpression(Dataset2DBase):
     '''A 2d dataset with expressions for x, y and z.'''
@@ -574,15 +610,16 @@ class Dataset2DXYZExpression(Dataset2DBase):
                     (expr, str(e)) )
                 return None
 
+        zvals = N.array(evaluated['exprz'], dtype=N.float64).ravel()
         try:
-            xc, xidx, xreg = getGridAxis(evaluated['exprx'])
-            yc, yidx, yreg = getGridAxis(evaluated['expry'])
+            xg, yg, ncollide = gridXYZ(evaluated['exprx'], evaluated['expry'])
         except DatasetExpressionException as e:
             self.document.log(
                 _("Error constructing 2D dataset: %s") % str(e))
             return None
+        xc, xidx, xreg = xg
+        yc, yidx, yreg = yg
 
-        zvals = N.array(evaluated['exprz'], dtype=N.float64).ravel()
         if not (len(zvals) == len(xidx) == len(yidx)):
             self.document.log(
                 _("Shape mismatch when constructing dataset\n"
@@ -604,10 +641,12 @@ class Dataset2DXYZExpression(Dataset2DBase):
         ny, nx = len(yc), len(xc)
         self.cacheddata = N.full( (ny, nx), N.nan )
         flatidx = xidx + yidx*nx
-        if len(N.unique(flatidx)) != len(flatidx):
+        if ncollide:
+            # only points with the same coordinates can share a cell
             self.document.log(
-                _("Warning: multiple points fall in the same 2D grid cell "
-                  "when constructing dataset; the last value is used"))
+                _("Warning: %i points have the same x and y as another "
+                  "point when constructing 2D dataset; the last value "
+                  "is used") % ncollide)
         self.cacheddata.flat[flatidx] = zvals
 
         return self.cacheddata

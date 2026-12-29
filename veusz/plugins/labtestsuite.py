@@ -73,6 +73,7 @@ FEATURE_NAMES = {
     'test_labtestsuite.py': _('This test suite runner'),
     'test_plotconveniences.py': _(
         'Fill between curves, waterfall offsets, undo history'),
+    'test_xyzgrid.py': _('2D datasets from x, y, z columns'),
 }
 
 # optional packages: import name -> (how to install, what needs it)
