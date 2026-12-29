@@ -13,7 +13,7 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | --- | --- |
 | `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
-| `labimport.py` | Import plugins (planned) |
+| `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
@@ -74,6 +74,10 @@ in a dialog box rather than a crash report.
   * `lab_three_sheets.xlsx`: sheets *Kinetics* (names and units rows, then
     data), *Notes* and *Empty*
   * `lab_table.pzfx`: one XY table in Prism XML
+  * `lab_excel_import.xlsx`: sheets *Spectra* (names, units and comment
+    rows, blanks, a formula error, text), *Kinetics* (dates, repeated and
+    missing names) and *Offset* (a table starting at C3), for the Excel
+    importer tests in `tests/test_labimport.py`
 * Unit tests are plain `unittest` files, like `tests/test_labplugins.py`.
   Run one with:
 
