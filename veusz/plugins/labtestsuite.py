@@ -110,6 +110,11 @@ def repoDirectory():
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.dirname(os.path.dirname(here))
 
+# longest time a test file may run before it is stopped, in seconds
+# (the drawing self-test draws about a hundred documents)
+TIME_LIMIT = 300
+SELFTEST_TIME_LIMIT = 900
+
 def testDirectory():
     """The tests directory of the source checkout, or None."""
     d = os.path.join(repoDirectory(), 'tests')
@@ -198,6 +203,10 @@ class Suite:
     def skips(self):
         return [r for r in self.results if r['status'] == 'skip']
 
+    def timeLimit(self):
+        """Seconds this test file may run before it is stopped."""
+        return SELFTEST_TIME_LIMIT if self.isSelfTest else TIME_LIMIT
+
     def statusText(self):
         """Short status for the table and the console."""
         npass = self.count('pass')
@@ -211,6 +220,8 @@ class Suite:
             return _('Stopped')
         if self.status == 'broken':
             return _('Could not run')
+        if self.status == 'timedout':
+            return _('Timed out after %s') % _durationText(self.timeLimit())
         text = (_('%i passed') % npass if self.status == 'passed' else
                 _('%i of %i failed') % (nprob, npass + nprob))
         if nskip:
@@ -315,9 +326,13 @@ class TestRun:
         suite.results.append(res)
         suite._current = None
 
-    def finish(self, suite, exitcode, stopped=False):
-        """The suite's process has ended."""
+    def finish(self, suite, exitcode, stopped=False, timedout=False):
+        """The suite's process has ended (timedout: it was stopped
+        because it ran for longer than its time limit)."""
         suite.exitcode = exitcode
+        if timedout:
+            suite.status = 'timedout'
+            return
         if stopped:
             suite.status = 'stopped'
             return
@@ -365,11 +380,17 @@ class TestRun:
 
     def finished(self):
         return [s for s in self.suites
-                if s.status in ('passed', 'failed', 'broken')]
+                if s.status in ('passed', 'failed', 'broken', 'timedout')]
 
     def allPassed(self):
         return bool(self.finished()) and all(
             s.status == 'passed' for s in self.suites)
+
+def _durationText(secs):
+    """5 minutes, 30 seconds..."""
+    if secs >= 60:
+        return _('%i minutes') % round(secs / 60.)
+    return _('%i seconds') % round(secs)
 
 def lastLine(text):
     lines = [l.strip() for l in (text or '').splitlines() if l.strip()]
@@ -457,6 +478,7 @@ def reportSections(run):
     nskip = sum(len(s.skips()) for s in finished)
     broken = [s for s in finished if s.status == 'broken']
     failed = [s for s in finished if s.status == 'failed']
+    timedout = [s for s in finished if s.status == 'timedout']
     notrun = [s for s in run.suites if s.status in ('waiting', 'stopped')]
 
     sections = []
@@ -464,8 +486,8 @@ def reportSections(run):
         sections.append((_('Result'), [_('No tests have been run yet.')]))
         return sections
 
-    if broken or failed:
-        areas = len(broken) + len(failed)
+    if broken or failed or timedout:
+        areas = len(broken) + len(failed) + len(timedout)
         verdict = _('Problems found in %i of %i areas.') % (
             areas, len(finished))
         detail = []
@@ -474,6 +496,9 @@ def reportSections(run):
         if broken:
             detail.append(_('%i test files could not run at all.') %
                           len(broken))
+        if timedout:
+            detail.append(_('%i test files took too long and were '
+                            'stopped.') % len(timedout))
         verdict += ' ' + ' '.join(detail)
     else:
         verdict = _('All good: %i checks passed in %i areas.') % (
@@ -499,6 +524,21 @@ def reportSections(run):
             paras.append(_('Package %s is not installed: %s') % (
                 pkg, installHint(pkg)))
         sections.append((_('Could not run: %s') % suite.title, paras))
+
+    for suite in timedout:
+        done = len(suite.results)
+        paras = [_(
+            'This test file was still running after %s, so it '
+            'was stopped. %i checks had finished by then; the rest of '
+            'this area was not checked.') % (
+                _durationText(suite.timeLimit()), done)]
+        if suite.problems():
+            paras.append(_('%i of the finished checks failed.') %
+                         len(suite.problems()))
+        last = lastLine('\n'.join(suite.output[-30:]))
+        if last:
+            paras.append(_('Last output: %s') % last)
+        sections.append((_('Timed out: %s') % suite.title, paras))
 
     for suite in failed:
         probs = suite.problems()
@@ -598,7 +638,7 @@ def reportHTML(run):
         if i == 0:
             ok = run.allPassed()
             colour = '#1a7f37' if ok else (
-                '#b42318' if any(s.status in ('failed', 'broken')
+                '#b42318' if any(s.status in ('failed', 'broken', 'timedout')
                                  for s in run.suites) else '#555555')
             out.append('<p style="font-size:large; color:%s"><b>%s</b></p>'
                        % (colour, escape(paras[0])))
@@ -640,4 +680,6 @@ class RunTestSuitePlugin(ToolsPlugin):
         raise ToolsPluginException(
             _('Open the test suite from the Tools > Lab menu.'))
 
-toolspluginregistry.append(RunTestSuitePlugin)
+# the tests are only in a source checkout, not in an installed copy
+if testDirectory() is not None:
+    toolspluginregistry.append(RunTestSuitePlugin)

@@ -393,6 +393,32 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(dlg.run.suite('test_good.py').status, 'waiting')
         self.assertEqual(dlg.progress.format(), 'Stopped')
 
+    def test_time_limit(self):
+        """A test file running past its time limit is stopped and
+        reported as timed out; the next one still runs."""
+        from veusz.dialogs.labtestsuite import TestSuiteDialog
+        saved = lts.TIME_LIMIT
+        lts.TIME_LIMIT = 2
+        try:
+            dlg = TestSuiteDialog(self.win, testdir=self.tdir,
+                                  python=sys.executable)
+            self.win.showDialog(dlg)
+            for name, item in dlg.items.items():
+                item.setCheckState(
+                    0, qt.Qt.CheckState.Checked if name in (
+                        'test_a_slow.py', 'test_good.py') else
+                    qt.Qt.CheckState.Unchecked)
+            dlg.slotRun()
+            waitFor(lambda: not dlg.isRunning(), 20)
+        finally:
+            lts.TIME_LIMIT = saved
+        self.assertEqual(dlg.run.suite('test_a_slow.py').status, 'timedout')
+        self.assertEqual(dlg.run.suite('test_good.py').status, 'passed')
+        self.assertIn('Timed out', dlg.items['test_a_slow.py'].text(1))
+        report = dlg.reportView.toPlainText()
+        self.assertIn('took too long', report)
+        self.assertIn('Timed out: Something slow', report)
+
     def test_close_while_running(self):
         """Closing the window kills the running test."""
         from veusz.dialogs.labtestsuite import TestSuiteDialog
@@ -418,6 +444,36 @@ class DialogTest(unittest.TestCase):
         self.win.showDialog(dlg)
         self.assertFalse(dlg.runButton.isEnabled())
         self.assertIn('not found', dlg.introLabel.text())
+
+class CommandLineTimeLimitTest(unittest.TestCase):
+    """labtestrunner.py stops a test file that runs too long."""
+
+    def test_runner(self):
+        tmp, tdir = makeTestDir(extra={
+            'test_a_slow.py': '''
+                """Tests for something slow."""
+                import time, unittest
+                class T(unittest.TestCase):
+                    def test_wait(self):
+                        time.sleep(30)
+                '''})
+        try:
+            # run the copied runner's runAll with a short limit
+            code = (
+                'import sys; sys.path.insert(0, %r);'
+                'from veusz.plugins import labtestsuite as l;'
+                'l.TIME_LIMIT = 2; l.SELFTEST_TIME_LIMIT = 2;'
+                'import labtestrunner; sys.exit(labtestrunner.runAll())'
+                % os.path.dirname(THISDIR))
+            proc = subprocess.run(
+                [sys.executable, '-c', code], cwd=tdir,
+                env=lts.childEnvironment(tdir), timeout=120,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                encoding='utf-8')
+        finally:
+            shutil.rmtree(tmp)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn('Timed out after 2 seconds', proc.stdout)
 
 class HelperTest(unittest.TestCase):
     """Small helpers."""

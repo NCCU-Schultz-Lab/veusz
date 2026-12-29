@@ -115,8 +115,17 @@ Inside Veusz, **Tools > Lab > Run test suite** runs `runselftest.py` and every
 areas passed, which checks failed and what they were checking, which were
 skipped because an optional package is missing (with the install command), and
 which are skipped on purpose on this platform. **Copy report** puts the same
-report on the clipboard as text. It only works when Veusz runs from its source
-folder, since it needs `tests/`.
+report on the clipboard as text. It needs `tests/`, so the menu item is only
+there when Veusz runs from its source folder (an installed copy has no tests).
+
+Each test file may run for at most 5 minutes (the drawing self-test 15
+minutes). One that is still running then is stopped and reported as *timed
+out*, and the next file runs. The command line runner below uses the same
+limits. They are `TIME_LIMIT` and `SELFTEST_TIME_LIMIT` in
+`veusz/plugins/labtestsuite.py`.
+
+The same tests run on GitHub for every push and pull request to
+`schultz-lab` (`.github/workflows/lab-tests.yml`).
 
 The same report on the command line (from any folder):
 
@@ -133,7 +142,7 @@ checked. If a skip reason names a package listed in `PACKAGES` there (e.g.
 
 ## Build notes
 
-The lab build is the normal Veusz build (see `INSTALL.md`) plus these optional
+The lab build is the normal Veusz build (see `installing-lab-build.md`) plus these optional
 packages, installed into the same Python environment:
 
 ```
