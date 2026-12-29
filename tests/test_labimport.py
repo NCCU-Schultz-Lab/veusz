@@ -261,6 +261,50 @@ class ExcelImportTest(unittest.TestCase):
         self.assertIn('Wavelength (nm): numeric, 8 values', text)
         self.assertIn('Sample: text, 8 values', text)
 
+    def makeWorkbook(self, build):
+        import openpyxl
+        wb = openpyxl.Workbook()
+        build(wb)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        fn = os.path.join(tmp, 'w.xlsx')
+        wb.save(fn)
+        return fn
+
+    def testUncachedFormulasWarned(self):
+        def build(wb):
+            ws = wb.active
+            ws.append(['x', 'y'])
+            for i in range(3):
+                ws.append([i, '=A%i*2' % (i+2)])
+        fn = self.makeWorkbook(build)
+        p = labimport.ImportPluginExcel()
+        fields = {f.name: f.default for f in p.fields}
+        text, ok = p.getPreview(plugins.ImportPluginParams(
+            fn, 'utf_8', fields))
+        self.assertIn('3 formula cell(s) have no saved result', text)
+
+    def testBacktickSheetName(self):
+        def build(wb):
+            ws = wb.active
+            ws.title = 'a`b'
+            ws.append(['x'])
+            ws.append([1.])
+            ws2 = wb.create_sheet('c')
+            ws2.append(['x'])
+            ws2.append([2.])
+        fn = self.makeWorkbook(build)
+        names = self.imp(fn, sheet=labimport.ALL_SHEETS)
+        self.assertIn('a_b/x', names)
+        self.ci.SetDataExpression('twice', '`a_b/x`*2')
+        self.assertEqual(list(self.data('twice')), [2.])
+
+class CellParsingTest(unittest.TestCase):
+    def testOddCells(self):
+        self.assertEqual(labimport._cellText(float('inf')), 'inf')
+        self.assertIsNone(labimport._toNumber('1_000'))
+        self.assertEqual(labimport._toNumber(' 2.5 '), 2.5)
+
 class MissingPackageTest(unittest.TestCase):
     """Without openpyxl the importer says what to install."""
 

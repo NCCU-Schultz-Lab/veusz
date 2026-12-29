@@ -44,6 +44,7 @@ below is plain Python plus numpy, so it can be tested without Qt.
 import codecs
 import csv
 import math
+import os
 import re
 from collections import Counter
 
@@ -439,6 +440,7 @@ class Column:
         self.kind = None          # 'numeric', 'date', 'text' or 'empty'
         self.data = None
         self.serr = self.perr = self.nerr = None
+        self.nbad = 0             # non-numeric cells read as NaN
         self.errorfor = None      # Column whose error this column is
         self.errkind = None       # 'serr', 'perr' or 'nerr'
 
@@ -451,29 +453,39 @@ def typeColumn(cells, decimal, dates=True, text=True):
     Returns (kind, values): kind is 'numeric' (numpy array), 'date'
     (numpy array of Veusz date values), 'text' (list of str) or
     'empty'."""
+    kind, vals, nbad = typeColumnCount(
+        cells, decimal, dates=dates, text=text)
+    return kind, vals
+
+def typeColumnCount(cells, decimal, dates=True, text=True):
+    """As typeColumn, but returns (kind, values, nbad), where nbad is
+    the number of cells of a numeric column which are not numbers or
+    missing values (and so are read as NaN)."""
     present = [c for c in cells if not isMissing(c)]
     if not present:
-        return 'empty', N.full(len(cells), N.nan)
+        return 'empty', N.full(len(cells), N.nan), 0
 
     nums = [parseNumber(c, decimal) for c in cells]
     nnum = sum(1 for c, v in zip(cells, nums)
                if v is not None and not isMissing(c))
     if nnum >= 0.8*len(present) or not (dates or text):
         return 'numeric', N.array(
-            [N.nan if v is None else v for v in nums], dtype=float)
+            [N.nan if v is None else v for v in nums], dtype=float), \
+            len(present) - nnum
 
     if dates:
         vals = [N.nan if isMissing(c) else utils.dateStringToDate(c)
                 for c in cells]
         if all(math.isfinite(v) for c, v in zip(cells, vals)
                if not isMissing(c)):
-            return 'date', N.array(vals, dtype=float)
+            return 'date', N.array(vals, dtype=float), 0
 
     if text:
-        return 'text', list(cells)
+        return 'text', list(cells), 0
 
     return 'numeric', N.array(
-        [N.nan if v is None else v for v in nums], dtype=float)
+        [N.nan if v is None else v for v in nums], dtype=float), \
+        len(present) - nnum
 
 def parseSuffixes(text):
     """Split a comma-separated list of error column suffixes."""
@@ -499,7 +511,7 @@ def buildColumns(tab, roles, unitsinname=True, commentsinname=False,
     for i in range(tab.ncols):
         col = Column(i, names[i], parts[i]['name'])
         cells = columnValues(tab.datarows, i)
-        col.kind, col.data = typeColumn(
+        col.kind, col.data, col.nbad = typeColumnCount(
             cells, tab.decimal, dates=dates, text=text)
         if col.kind == 'empty' and not parts[i]['name']:
             # trailing delimiter or a blank spacer column
@@ -575,13 +587,29 @@ def columnsToDatasets(cols):
 ##############################################################################
 # The import plugin
 
+# the last file read, so that refreshing the preview with the same
+# settings does not read and parse the whole file again
+_lastread = [None, None]
+
 def readFile(filename, encoding='auto', **args):
-    """Read a file into a Table. Extra arguments go to readTable."""
+    """Read a file into a Table. Extra arguments go to readTable.
+
+    The last table read is reused if the file and the arguments have
+    not changed."""
+    try:
+        st = os.stat(filename)
+        key = (os.path.abspath(filename), st.st_mtime_ns, st.st_size,
+               encoding, tuple(sorted(args.items())))
+    except OSError:
+        key = None
+    if key is not None and _lastread[0] == key:
+        return _lastread[1]
     with open(filename, 'rb') as f:
         raw = f.read()
     text, enc = decodeBytes(raw, encoding)
     tab = readTable(text, **args)
     tab.encoding = enc
+    _lastread[:] = [key, tab]
     return tab
 
 def _fmtvals(col, n=4):
@@ -718,6 +746,11 @@ class ImportPluginLabCSV(ImportPlugin):
                       if errcols else '')
             out.append('  %s [%s%s]: %s' % (
                 col.name, col.kind, errtxt, _fmtvals(col)))
+            for c in [col] + [c for c in cols if c.errorfor is col]:
+                if c.nbad:
+                    out.append(
+                        '    warning: %i cell(s) of %s are not numbers '
+                        'and will be blank (NaN)' % (c.nbad, c.name))
 
         delimname = _DELIMNAMES.get(tab.delimiter, repr(tab.delimiter))
         out += [

@@ -110,6 +110,15 @@ class PrismTest(unittest.TestCase):
         finally:
             os.unlink(fn)
 
+    def testEntitiesRefused(self):
+        import io
+        bomb = (b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">'
+                b'<!ENTITY b "&a;&a;&a;&a;">]><GraphPadPrismFile>&b;'
+                b'</GraphPadPrismFile>')
+        with self.assertRaises(Exception) as cm:
+            labprism.readTables(io.BytesIO(bomb))
+        self.assertIn('entities', str(cm.exception))
+
     def testPreview(self):
         from veusz.plugins.importplugin import ImportPluginParams
         p = labprism.ImportPluginPrism()

@@ -262,5 +262,22 @@ class DocumentTest(unittest.TestCase):
         self.assertIn('units:', text)
         self.assertIn('Absorbance (a.u.) [numeric with errors from +-]', text)
 
+    def testPreviewWarnsOfTextInNumbers(self):
+        from veusz.plugins.importplugin import ImportPluginParams
+        fd, fn = tempfile.mkstemp(suffix='.csv')
+        with os.fdopen(fd, 'w') as f:
+            f.write('x,y\n' + ''.join('%i,%i\n' % (i, i) for i in range(9))
+                    + '9,oops\n')
+        try:
+            p = labcsv.ImportPluginLabCSV()
+            res = {f.name: f.default for f in p.fields}
+            text, ok = p.getPreview(ImportPluginParams(fn, 'utf_8', res))
+            # the same file again comes from the cache
+            text2, ok = p.getPreview(ImportPluginParams(fn, 'utf_8', res))
+        finally:
+            os.unlink(fn)
+        self.assertIn('1 cell(s) of y are not numbers', text)
+        self.assertEqual(text, text2)
+
 if __name__ == '__main__':
     unittest.main()
