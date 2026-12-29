@@ -562,6 +562,9 @@ class DatasetsNavigatorTree(qt.QTreeView):
             """Copy data to clipboard."""
             mime = document.generateDatasetsMime(dsnames, self.doc)
             qt.QApplication.clipboard().setMimeData(mime)
+        def _export():
+            """Open dialog to export datasets to a data file."""
+            self.mainwindow.slotDataExport(datasets=dsnames)
 
         # editing
         recreate = [type(d) in dataeditdialog.recreate_register
@@ -610,6 +613,10 @@ class DatasetsNavigatorTree(qt.QTreeView):
 
         # copy
         menu.addAction(_("Copy"), _copy)
+
+        # export to data file
+        if any(d.dimensions in (1, 2) for d in datasets):
+            menu.addAction(_("Export…"), _export)
 
         if len(datasets) == 1:
             useasmenu = menu.addMenu(_("Use as"))

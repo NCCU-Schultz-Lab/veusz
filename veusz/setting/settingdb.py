@@ -43,10 +43,17 @@ defaultValues = {
     'export_transparent': False,
     'export_SVG_text_as_text': False,
 
+    # copy page as picture: 'both', 'vector' or 'bitmap', and bitmap dpi
+    'copy_picture_formats': 'both',
+    'copy_picture_DPI': 300,
+
     # plot options
     'plot_updatepolicy': -1, # update on document changed
     'plot_antialias': True,
     'plot_numthreads': 2,
+
+    # number of operations kept in each document for undo
+    'undo_depth': 50,
 
     # recent files list
     'main_recentfiles': [],

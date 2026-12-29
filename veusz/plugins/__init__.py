@@ -30,9 +30,11 @@ from . import labcsv
 # lab plugins (see labdeps.py)
 from . import labdeps
 from . import labtools
+from . import labplot
 from . import labimport
 from . import labjcamp
 from . import labprism
+from . import labpeaks
 
 from .field import *
 from .datasetplugin import *

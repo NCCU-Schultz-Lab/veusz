@@ -143,6 +143,7 @@ class Evaluate:
         c['ESCAPE'] = utils.latexEscape
         c['SETTING'] = self._evalsetting
         c['LANG'] = self._evallang
+        c['JOIN'] = self._evaljoin
 
         for name, val in self.def_imports:
             self._updateImport(name, val)
@@ -381,6 +382,12 @@ class Evaluate:
     def _evalsetting(self, path):
         """SETTING() eval: return setting given full path."""
         return self.doc.resolveSettingPath(None, path).get()
+
+    @staticmethod
+    def _evaljoin(items, sep=r'\\'):
+        """JOIN(items, [sep]) eval: join items into one piece of text
+        (by default with line breaks)."""
+        return sep.join(str(i) for i in items)
 
     @staticmethod
     def _evallang(opts):

@@ -217,6 +217,39 @@ files. :command:`svgdpi` is the dpi to use when exporting to SVG files.
 :command:`svgtextastext` says whether to export SVG text as
 text, rather than curves.
 
+ExportDatasets
+--------------
+
+.. _Command.ExportDatasets:
+
+:command:`ExportDatasets(filename, datasets=None, format=None,
+errorstyle='names', encoding='utf-8')`
+
+Write datasets to a data file, returning the list of filenames
+written. :command:`datasets` is a list of dataset names, or a single
+name. If it is None, all one and two dimensional datasets are
+written. :command:`format` is 'csv', 'tsv' or 'xlsx', or None to use
+the extension of :command:`filename`. Writing xlsx files requires the
+openpyxl Python module.
+
+One dimensional datasets (numeric, date and text) are written as the
+columns of a single table with the dataset names in the first row.
+Shorter columns are padded with blanks. Error bars are written in
+columns following their dataset. If :command:`errorstyle` is 'names',
+these columns are called "name err", "name +err" and "name -err". If
+it is 'veusz', they are called "+-", "+" and "-", which
+:command:`ImportFileCSV` reads back as error bars.
+
+Each two dimensional dataset is written as a matrix, where the first
+row contains the x positions of the pixel centres and the first column
+the y positions, highest y first. This can be read back with
+:command:`ImportFile2D` using :command:`gridatedge=True`. In an xlsx
+file each 2D dataset is written to its own sheet. For csv and tsv
+files, if 2D datasets are exported with other datasets, each 2D
+dataset is written to a separate file, named :command:`filename` with
+the dataset name added before the extension. :command:`encoding` is
+the text encoding of csv and tsv files.
+
 FilterDatasets
 --------------
 

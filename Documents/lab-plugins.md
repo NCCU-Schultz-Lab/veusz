@@ -13,12 +13,14 @@ Each group of lab plugins is a module in `veusz/plugins/`, imported in
 | --- | --- |
 | `labdeps.py` | Shared helpers: the `LAB_MENU` name and the optional-package helper below |
 | `labtools.py` | General dataset plugins (now: *Scale to range*) |
+| `labplot.py` | Plotting tools (now: *Offset curves (waterfall)*, see `offset-curves.md`) |
 | `labimport.py` | Import plugins (now: *Excel workbook*, see `excel-import.md`) |
 | `labheaders.py` | Header rows (names, units, comments) to dataset names, shared by the importers |
 | `labcsv.py` | Import plugin *Lab CSV* (see `lab-csv-import.md`) |
 | `labjcamp.py` | Import plugin *Lab JCAMP-DX* (see `lab-jcamp-import.md`) |
 | `labprism.py` | Import plugin *Lab Prism pzfx* (see `lab-prism-import.md`); reads the XML with the standard library, so the `pzfx` package is not needed |
 | `labsignal.py` | Signal-processing dataset plugins (planned) |
+| `labpeaks.py` | Baseline, peak finding, peak table and multi-peak fit (see `lab-peaks.md`) |
 
 Dataset and tools plugins put `LAB_MENU` first in their `menu` tuple, so they
 appear under **Data → Operations → Lab** or **Tools → Lab**:
