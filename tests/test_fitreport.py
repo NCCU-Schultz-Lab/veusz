@@ -575,6 +575,44 @@ class OutputTest(unittest.TestCase):
         self.assertEqual(res['dof'], 0)
         self.assertIn('n/a', widget.getFitReport())
 
+class ConsoleOutputTest(unittest.TestCase):
+    """Only the report is printed unless every step is asked for."""
+
+    def output(self, verbose, useminuit):
+        from veusz import setting
+        ref = readNIST('Misra1a')
+        saved = setting.settingdb['fit_verbose']
+        setting.settingdb['fit_verbose'] = verbose
+        out = io.StringIO()
+        try:
+            with UseFitter(useminuit):
+                doc, ci, widget = makeFit(
+                    ref['x'], ref['y'], NISTMODELS['Misra1a'],
+                    {'b1': 250., 'b2': 0.0005})
+                savedout = sys.stdout, sys.stderr
+                sys.stdout = sys.stderr = out
+                try:
+                    ci.Action('fit', '/page1/graph1/fit1')
+                finally:
+                    sys.stdout, sys.stderr = savedout
+        finally:
+            setting.settingdb['fit_verbose'] = saved
+        return out.getvalue(), widget.getFitReport()
+
+    def test_quiet_builtin(self):
+        quiet, report = self.output(False, False)
+        loud, report2 = self.output(True, False)
+        self.assertIn(report.splitlines()[0], quiet)
+        self.assertLess(len(quiet.splitlines()), len(loud.splitlines()))
+        self.assertEqual(report, report2)
+
+    @unittest.skipIf(fitmod.minuit is None, 'iminuit not installed')
+    def test_quiet_minuit(self):
+        quiet, report = self.output(False, True)
+        self.assertNotIn('Fitting via Minuit', quiet)
+        loud, report = self.output(True, True)
+        self.assertIn('Fitting via Minuit', loud)
+
 class ReportDockTest(unittest.TestCase):
     """The docked report panel."""
 
@@ -630,6 +668,23 @@ class ReportDockTest(unittest.TestCase):
         # choose the other one, as the tree selection does
         self.dock.selectedWidgets([self.widget], None)
         self.assertIn('b1*(1-exp(-b2*x))', self.dock.reportText())
+
+    def test_no_autoshow(self):
+        from veusz import setting
+        self.dock.hide()
+        self.dock.mainwin = object()   # as if docked in a window
+        saved = setting.settingdb['fit_report_autoshow']
+        setting.settingdb['fit_report_autoshow'] = False
+        try:
+            with UseFitter(False):
+                doFit(self.ci)
+        finally:
+            setting.settingdb['fit_report_autoshow'] = saved
+            self.dock.mainwin = None
+        self.assertTrue(self.dock.isHidden())
+        # but the report is up to date when opened
+        self.dock.show()
+        self.assertIn('238.94213', self.dock.reportText())
 
     def test_hidden_then_shown(self):
         self.dock.hide()

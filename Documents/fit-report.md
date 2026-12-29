@@ -112,7 +112,26 @@ improving steps instead of 20. With Minuit, a fit of data without error bars
 is run a second time with the errors scaled to the scatter, because Minuit's
 stopping rule depends on the size of the errors.
 
+**Results differ slightly from standard Veusz.** Because the fits are now
+converged more tightly, the fitted values of every fit, with or without
+bounds, can differ from those standard Veusz gives for the same document,
+usually in the fifth or sixth significant figure. That is far inside the
+standard errors. The built-in fitter and Minuit now agree with each other to
+about six figures, which standard Veusz's did not.
+
+## Console output and preferences
+
+After each fit the console shows the report above. The parameters at every
+step of the fit are printed only if **Edit → Preferences → View → Print every
+fitting step in the console** is ticked.
+
+The report panel opens by itself after each fit. To stop that, untick
+**Show the fit report after each fit** in the same place; the panel is still
+kept up to date and can be opened from the **View** menu.
+
 ## Not included
 
-Prediction bands, errors on x, fits which share parameters between datasets,
-and parameter bounds are not part of this.
+Prediction bands, errors on x, and fits which share parameters between
+datasets are not part of this. Parameter bounds are described in
+`fit-presets-bounds.md`; a parameter that ends up on one of its bounds is
+marked in the report.

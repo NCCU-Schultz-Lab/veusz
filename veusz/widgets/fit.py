@@ -78,12 +78,15 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
     fixed: names of parameters to hold at their starting values
     """
     limits = limits or {}
+    # print each step and Minuit's own summary only if asked to; the
+    # fit widget prints a report of every fit anyway
+    verbose = utils.fitlm.printSteps
 
     def chi2(params):
         """generate a lambda function to impedance-match between PyMinuit's
         use of multiple parameters versus our use of a single numpy vector."""
         c = ((evalfunc(params, xvals) - yvals)**2 / yserr**2).sum()
-        if chi2.runningFit:
+        if chi2.runningFit and verbose:
             chi2.iters += 1
             p = [chi2.iters, c] + params.tolist()
             str = ("%5i " + "%8g " * (len(params)+1)) % tuple(p)
@@ -97,7 +100,8 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
     # this is safe because the only user-controlled variable is len(names)
     fn = eval(fnstr, {'chi2' : chi2, 'N' : N})
 
-    print(_('Fitting via Minuit:'))
+    if verbose:
+        print(_('Fitting via Minuit:'))
     if isiminuit1:
         kwargs = dict(values)
         for n, lim in limits.items():
@@ -133,7 +137,8 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
         m.minos()
         have_err = True
     except Exception as e:
-        print(e)
+        if verbose:
+            print(e)
         if str(e).startswith('Discovered a new minimum'):
             # the initial fit really failed
             raise
@@ -147,27 +152,28 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
     dof = len(yvals) - len(free)
     redchi2 = retchi2 / dof
 
-    if have_err:
-        if isiminuit1:
-            results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
-                n, m.values[n], m.errors[n], m.merrors[(n, 1.0)],
-                m.merrors[(n, -1.0)]) for n in free]
+    if verbose:
+        if have_err:
+            if isiminuit1:
+                results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
+                    n, m.values[n], m.errors[n], m.merrors[(n, 1.0)],
+                    m.merrors[(n, -1.0)]) for n in free]
+            else:
+                results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
+                    n, m.values[n], m.errors[n], m.merrors[n].upper,
+                    m.merrors[n].lower) for n in free]
+            print(_('Fit results:\n') + "\n".join(results + fixedres))
+        elif have_symerr:
+            print(_('Fit results:\n') + "\n".join([
+                "    %s = %g \u00b1 %g" % (n, m.values[n], m.errors[n])
+                for n in free] + fixedres))
+            print(_('MINOS error estimate not available.'))
         else:
-            results = ["    %s = %g \u00b1 %g (+%g / %g)" % (
-                n, m.values[n], m.errors[n], m.merrors[n].upper,
-                m.merrors[n].lower) for n in free]
-        print(_('Fit results:\n') + "\n".join(results + fixedres))
-    elif have_symerr:
-        print(_('Fit results:\n') + "\n".join([
-            "    %s = %g \u00b1 %g" % (n, m.values[n], m.errors[n])
-            for n in free] + fixedres))
-        print(_('MINOS error estimate not available.'))
-    else:
-        print(_('Fit results:\n') + "\n".join([
-            '    %s = %g' % (n, m.values[n]) for n in names]))
-        print(_('No error analysis available: fit quality uncertain'))
+            print(_('Fit results:\n') + "\n".join([
+                '    %s = %g' % (n, m.values[n]) for n in names]))
+            print(_('No error analysis available: fit quality uncertain'))
 
-    print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (retchi2, dof, redchi2))
+        print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (retchi2, dof, redchi2))
 
     vals = {name:m.values[name] for name in names}
     return vals, retchi2, dof
@@ -600,6 +606,7 @@ class Fit(FunctionPlotter):
         """Fit the data."""
 
         s = self.settings
+        utils.fitlm.printSteps = bool(setting.settingdb['fit_verbose'])
 
         # check and get compiled for of function
         compiled = self.document.evaluate.compileCheckedExpression(s.function)
@@ -792,6 +799,8 @@ class Fit(FunctionPlotter):
         except Exception as e:
             sys.stderr.write(
                 _('Could not calculate fit statistics: %s\n') % e)
+        if result is None:
+            print("chi^2 = %g, dof = %i" % (chi2, dof))
 
         # list of operations do we can undo the changes
         operations = []
@@ -825,6 +834,20 @@ class Fit(FunctionPlotter):
                 indepvar, xvals.min(), xvals.max())
             result['fitter'] = fitter
             result['weighting'] = weighting
+
+            # parameters which ended on a limit: their errors mean little
+            atbound = []
+            for i, name in enumerate(paramnames):
+                if fixed[i]:
+                    continue
+                v = vals[name]
+                for lim in (lower[i], upper[i]):
+                    if N.isfinite(lim) and abs(v-lim) <= 1e-6*max(
+                            abs(lim), abs(v), 1e-12):
+                        atbound.append(name)
+                        break
+            if atbound:
+                result['atbound'] = atbound
 
             owned = self.ownedDatasetNames()
             taken = set()

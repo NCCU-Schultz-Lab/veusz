@@ -33,6 +33,7 @@ import sys
 
 import numpy as N
 
+from . import fitlm
 from .fitlm import fitLM
 
 def cleanConstraints(names, values, bounds):
@@ -187,6 +188,7 @@ def fitConstrained(func, params, lower, upper, fixed,
     # guard against rounding taking a value over its limit
     out[free] = N.clip(out[free], lower[free], upper[free])
     chi2 = chi2of(out)
-    print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (
-        chi2, dof, chi2/dof if dof > 0 else N.nan))
+    if fitlm.printSteps:
+        print("chi^2 = %g, dof = %i, reduced-chi^2 = %g" % (
+            chi2, dof, chi2/dof if dof > 0 else N.nan))
     return out, chi2, dof

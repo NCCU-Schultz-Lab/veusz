@@ -438,6 +438,19 @@ class BoundsTest(DocTest):
                 self.assertAlmostEqual(values['xc'], 455., delta=0.5)
                 self.assertEqual(self.ci.Get('fit1/dof'), 200-4)
 
+    def testReportMarksParameterAtBound(self):
+        for fitter in fitterNames():
+            with self.subTest(fitter=fitter):
+                self.preset('Gaussian')
+                self.ci.Set('fit1/bounds', {'w': {'min': 2., 'max': 9.}})
+                with Fitters(fitter):
+                    values = self.runFit()
+                res = self.fit.getFitResult()
+                self.assertEqual(res.get('atbound'), ['w'])
+                report = self.fit.getFitReport()
+                self.assertIn('w *', report)
+                self.assertIn('not meaningful', report)
+
     def testInactiveBoundsGiveFreeAnswer(self):
         """Wide limits do not change the answer."""
         with Fitters('plain'):

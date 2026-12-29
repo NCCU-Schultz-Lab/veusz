@@ -138,6 +138,26 @@ Larger values use more memory when editing large datasets.</string>
          </property>
         </widget>
        </item>
+       <item row="7" column="0" colspan="2">
+        <widget class="QCheckBox" name="fitReportShowCheck">
+         <property name="text">
+          <string>Show the fit report after each fit</string>
+         </property>
+         <property name="toolTip">
+          <string>Open the fit report panel whenever a fit is run. It can always be opened from the View menu.</string>
+         </property>
+        </widget>
+       </item>
+       <item row="8" column="0" colspan="2">
+        <widget class="QCheckBox" name="fitVerboseCheck">
+         <property name="text">
+          <string>Print every fitting step in the console</string>
+         </property>
+         <property name="toolTip">
+          <string>Print the parameters at each step of a fit in the console window. When off, only the result of each fit is printed.</string>
+         </property>
+        </widget>
+       </item>
        <item row="5" column="0">
         <widget class="QLabel" name="label_2">
          <property name="text">

@@ -22,6 +22,7 @@
 import csv
 
 from .. import qtall as qt
+from .. import setting
 from .. import utils
 from ..widgets.fit import Fit, fitnotifier
 
@@ -46,6 +47,9 @@ class FitReportDock(qt.QDockWidget):
 
         # path of the fit widget shown
         self.path = None
+        # what the shown report was made from, to skip rebuilding it
+        # when an unrelated part of the document changes
+        self._lastkey = None
 
         w = qt.QWidget(self)
         layout = qt.QVBoxLayout(w)
@@ -108,10 +112,23 @@ class FitReportDock(qt.QDockWidget):
         """Text of the report shown."""
         return self.text.toPlainText()
 
+    def _reportKey(self, fits):
+        """Something that changes whenever the report would."""
+        key = [self.path]
+        for w in fits:
+            name = w.statsDatasetName()
+            key.append((
+                w.path, id(self.document.data.get(name)) if name else None,
+                w.settings.fitResult))
+        return tuple(key)
+
     def updateReport(self):
         """Update the list of fits and the text."""
 
         fits = self.fitWidgets()
+        key = self._reportKey(fits)
+        if key == self._lastkey:
+            return
         paths = [w.path for w in fits]
 
         if self.path not in paths:
@@ -154,10 +171,12 @@ class FitReportDock(qt.QDockWidget):
             self.text.setPlainText(text)
         self.copybutton.setEnabled(bool(report))
         self.savebutton.setEnabled(bool(report))
+        self._lastkey = self._reportKey(fits)
 
     def showWidget(self, widget):
         """Show the report for the fit widget given."""
         self.path = widget.path
+        self._lastkey = None
         self.updateReport()
 
     def slotDocModified(self, *args):
@@ -173,6 +192,7 @@ class FitReportDock(qt.QDockWidget):
     def slotComboActivated(self, index):
         """User chooses a different fit."""
         self.path = self.fitcombo.itemText(index)
+        self._lastkey = None
         self.updateReport()
 
     def slotFitted(self, widget):
@@ -180,6 +200,8 @@ class FitReportDock(qt.QDockWidget):
         if widget.document is not self.document:
             return
         self.showWidget(widget)
+        if not setting.settingdb['fit_report_autoshow']:
+            return
         if self.isHidden() and self.mainwin is not None:
             self.show()
         self.raise_()
