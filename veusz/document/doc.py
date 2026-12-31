@@ -478,8 +478,6 @@ class Document(qt.QObject):
         # save the actual tree structure
         fileobj.write(self.basewidget.getSaveText())
 
-        self.setModified(False)
-
     def saveToHDF5File(self, fileobj):
         """Save to HDF5 (h5py) output file given."""
 
@@ -533,8 +531,6 @@ class Document(qt.QObject):
         # create single dataset contains document
         docgrp['document'] = [ textstream.getvalue().encode('utf-8') ]
 
-        self.setModified(False)
-
     def save(self, filename, mode='vsz'):
         """Save to output file.
 
@@ -567,7 +563,9 @@ class Document(qt.QObject):
         # write to correct name, overwriting if it already exists
         os.replace(tempfname, filename)
 
+        # set state
         self.filename = filename
+        self.setModified(False)
 
     def load(self, filename, mode='vsz',
              callbackunsafe=None,

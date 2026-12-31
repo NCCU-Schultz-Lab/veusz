@@ -21,11 +21,11 @@
 
 """Implements the main window of the application."""
 
-import os
-import os.path
-import sys
-import re
+import contextlib
 import datetime
+import os
+import re
+import sys
 
 try:
     import h5py
@@ -84,7 +84,6 @@ class MainWindow(qt.QMainWindow):
     # emitted when a document is opened
     documentOpened = qt.pyqtSignal()
 
-    windows = []
     @classmethod
     def CreateWindow(cls, filename=None, mode='graph'):
         """Window factory function.
@@ -104,8 +103,6 @@ class MainWindow(qt.QMainWindow):
 
         # try to select first graph of first page
         win.treeedit.doInitialWidgetSelect()
-
-        cls.windows.append(win)
 
         # check if tutorial wanted (only for graph mode)
         if not setting.settingdb['ask_tutorial'] and mode=='graph':
@@ -1165,10 +1162,17 @@ class MainWindow(qt.QMainWindow):
         if self.filename == '':
             return self.slotFileSaveAs()
         else:
+            # get saving mode
+            mode = utils.getDocumentFileMode(self.filename)
+            if not mode:
+                qt.QMessageBox.critical(
+                    self, _("Error saving - Veusz"),
+                    _("Cannot save file. Unknown file type '%s'.") %
+                    os.path.splitext(self.filename)[1])
+                return False
+
             try:
                 with utils.OverrideCursor():
-                    ext = os.path.splitext(self.filename)[1]
-                    mode = 'hdf5' if ext == '.vszh5' else 'vsz'
                     self.document.save(self.filename, mode)
                     self.updateStatusbar(_("Saved to %s") % self.filename)
             except EnvironmentError as e:
@@ -1353,23 +1357,20 @@ class MainWindow(qt.QMainWindow):
                     filename = filename[0] if filename else None
             return filename
 
-        # save stdout and stderr, then redirect to console
-        stdout, stderr = sys.stdout, sys.stderr
-        sys.stdout = self.console.con_stdout
-        sys.stderr = self.console.con_stderr
-
         try:
             # get loading mode
-            ext = os.path.splitext(filename)[1].lower()
-            if ext in ('.vsz', '.py'):
-                mode = 'vsz'
-            elif ext in ('.h5', '.hdf5', '.he5', '.vszh5'):
-                mode = 'hdf5'
-            else:
+            mode = utils.getDocumentFileMode(filename)
+            if not mode:
                 raise document.LoadError(
-                    _("Did not recognise file type '%s'") % ext)
+                    _("Did not recognise file type '%s'") %
+                    os.path.splitext(filename)[1])
 
-            with utils.OverrideCursor():
+            with (
+                    utils.OverrideCursor(),
+                    contextlib.redirect_stdout(self.console.con_stdout),
+                    contextlib.redirect_stderr(self.console.con_stderr)
+            ):
+
                 # do the actual loading
                 self.document.load(
                     filename,
@@ -1384,12 +1385,10 @@ class MainWindow(qt.QMainWindow):
                 d.exec()
             else:
                 qt.QMessageBox.critical(
-                    self, _("Error opening %s - Veusz") % filename,
+                    self,
+                    _("Error opening %s - Veusz") % os.path.basename(filename),
                     str(e))
             return False
-
-        # need to remember to restore stdout, stderr
-        sys.stdout, sys.stderr = stdout, stderr
 
         self.documentsetup = True
         return True
