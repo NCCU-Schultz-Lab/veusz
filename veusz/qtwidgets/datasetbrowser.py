@@ -227,11 +227,13 @@ class DatasetRelationModel(TreeModel):
         # is filter text not in node text or text
         keep = True
         if self.filter != "":
+            # case does not matter
+            filt = self.filter.lower()
             keep = False
-            if any([t.find(self.filter) >= 0 for t in ds.tags
+            if any([t.lower().find(filt) >= 0 for t in ds.tags
                     if isinstance(t, str)]):
                 keep = True
-            if any([t.find(self.filter) >= 0 for t in node.data
+            if any([t.lower().find(filt) >= 0 for t in node.data
                     if isinstance(t, str)]):
                 keep = True
         # check dimensions haven't been filtered
@@ -521,6 +523,13 @@ class DatasetsNavigatorTree(qt.QTreeView):
         # if there is data to paste, add menu item
         if document.isClipboardDataMime():
             menu.addAction(_("Paste"), _paste)
+        if self.mainwindow is not None:
+            if qt.QApplication.clipboard().text().strip():
+                menu.addAction(
+                    _("Paste as new datasets"),
+                    self.mainwindow.slotDataPasteAsNew)
+            menu.addAction(
+                _("Select unused datasets"), self.selectUnusedDatasets)
 
         if len( menu.actions() ) != 0:
             menu.exec(self.mapToGlobal(pt))
@@ -544,11 +553,8 @@ class DatasetsNavigatorTree(qt.QTreeView):
                 if type(dataset) not in dataeditdialog.recreate_register:
                     self.mainwindow.slotDataEdit(editdataset=dsname)
         def _delete():
-            """Simply delete dataset."""
-            self.doc.applyOperation(
-                document.OperationMultiple(
-                    [document.OperationDatasetDelete(n) for n in dsnames],
-                    descr=_('delete datasets')))
+            """Delete datasets, after a warning if they are used."""
+            self.deleteDatasets(dsnames)
         def _unlink_file():
             """Unlink dataset from file."""
             self.doc.applyOperation(
@@ -582,7 +588,12 @@ class DatasetsNavigatorTree(qt.QTreeView):
             menu.addAction(_("Edit data"), _edit_data)
 
         # deletion
-        menu.addAction(_("Delete"), _delete)
+        act = menu.addAction(_("Delete"), _delete)
+        act.setShortcut(qt.QKeySequence(qt.QKeySequence.StandardKey.Delete))
+        if len(dsnames) == 1:
+            menu.addAction(
+                _("Rename…"), lambda: self.renameDatasetAsk(dsnames[0]))
+        menu.addAction(_("Used by"), lambda: self.showUses(dsnames))
 
         # linking
         unlink_file = [d.canUnlink() and d.linked for d in datasets]
@@ -633,6 +644,124 @@ class DatasetsNavigatorTree(qt.QTreeView):
         if self.mainwindow is not None:
             plotmenu = menu.addMenu(_("Plot"))
             self.addPlotActions(plotmenu, dsnames)
+
+    def keyPressEvent(self, event):
+        """Enter key selects widget; Delete deletes the selected
+        datasets."""
+        if event.key() in (qt.Qt.Key.Key_Return, qt.Qt.Key.Key_Enter):
+            self.updateitem.emit()
+            return
+        if (event.key() == qt.Qt.Key.Key_Delete and
+                self.mainwindow is not None and
+                event.modifiers() == qt.Qt.KeyboardModifier.NoModifier):
+            names = self.selectedDatasetNames()
+            if names:
+                event.accept()
+                self.deleteDatasets(names)
+                return
+        qt.QTreeView.keyPressEvent(self, event)
+
+    def usesText(self, names):
+        """Text saying which widgets and datasets use the datasets, or
+        '' if none are used."""
+        from ..document import labdatapaste
+        lines = []
+        for name in names:
+            widgets, dsnames = labdatapaste.datasetUses(self.doc, name)
+            parts = [w.path for w in widgets] + [
+                _('dataset %s') % n for n in dsnames]
+            if parts:
+                lines.append(_('%s is used by %s') % (name, ', '.join(parts)))
+        return '\n'.join(lines)
+
+    def deleteDatasets(self, names, ask=True):
+        """Delete datasets, asking first if any of them is used by a
+        widget or another dataset. Returns True if deleted."""
+        uses = self.usesText(names)
+        if uses and ask:
+            ret = qt.QMessageBox.question(
+                self, _("Delete datasets - Veusz"),
+                _("%s\n\nDelete anyway? (Edit > Undo brings the "
+                  "datasets back.)") % uses,
+                qt.QMessageBox.StandardButton.Yes |
+                qt.QMessageBox.StandardButton.No)
+            if ret != qt.QMessageBox.StandardButton.Yes:
+                return False
+        self.doc.applyOperation(
+            document.OperationMultiple(
+                [document.OperationDatasetDelete(n) for n in names
+                 if n in self.doc.data],
+                descr=_('delete datasets')))
+        return True
+
+    def renameDatasetAsk(self, name):
+        """Ask for a new name for a dataset."""
+        newname, ok = qt.QInputDialog.getText(
+            self, _("Rename dataset - Veusz"), _("New name:"),
+            qt.QLineEdit.EchoMode.Normal, name)
+        if ok:
+            err = self.renameDataset(name, newname)
+            if err:
+                qt.QMessageBox.warning(self, _("Rename - Veusz"), err)
+
+    def renameDataset(self, name, newname):
+        """Rename a dataset. Returns '' if done, else the reason not."""
+        newname = newname.strip()
+        if newname == name:
+            return ''
+        if not utils.validateDatasetName(newname):
+            return _('"%s" is not an allowed dataset name') % newname
+        if newname in self.doc.data:
+            return _('A dataset called "%s" exists already') % newname
+        from ..document import labdatapaste
+        ops = [document.OperationDatasetRename(name, newname)]
+        ops += labdatapaste.renameReferenceOps(self.doc, name, newname)
+        self.doc.applyOperation(
+            document.OperationMultiple(ops, descr=_('rename dataset')))
+        self.selectDataset(newname)
+        return ''
+
+    def showUses(self, names):
+        """Select the widgets using the datasets, and say which
+        datasets use them."""
+        from ..document import labdatapaste
+        widgets = []
+        for name in names:
+            widgets += labdatapaste.datasetUses(self.doc, name)[0]
+        treeedit = getattr(self.mainwindow, 'treeedit', None)
+        if treeedit is not None and widgets:
+            treeedit.selectWidget(widgets[0])
+            for w in widgets[1:]:
+                treeedit.selectWidget(w, mode='add')
+        text = self.usesText(names) or (
+            _('Not used by any widget or dataset: %s') % ', '.join(names))
+        if hasattr(self.mainwindow, 'statusBar'):
+            self.mainwindow.statusBar().showMessage(
+                text.replace('\n', '; '), 10000)
+        return widgets
+
+    def selectUnusedDatasets(self):
+        """Select the datasets no widget or dataset uses."""
+        from ..document import labdatapaste
+        names = labdatapaste.unusedDatasets(self.doc)
+        sm = self.selectionModel()
+        sm.clearSelection()
+        for name in names:
+            for idx in self.model.match(
+                    self.model.index(0, 0, qt.QModelIndex()),
+                    qt.Qt.ItemDataRole.DisplayRole, name, -1,
+                    qt.Qt.MatchFlag.MatchFixedString |
+                    qt.Qt.MatchFlag.MatchCaseSensitive |
+                    qt.Qt.MatchFlag.MatchRecursive):
+                if isinstance(self.model.objFromIndex(idx), DatasetNode):
+                    sm.select(
+                        idx,
+                        qt.QItemSelectionModel.SelectionFlag.Select |
+                        qt.QItemSelectionModel.SelectionFlag.Rows)
+        if hasattr(self.mainwindow, 'statusBar'):
+            self.mainwindow.statusBar().showMessage(
+                _('%i unused datasets selected') % len(names), 8000)
+        return names
 
     def selectedDatasetNames(self):
         """Names of the selected datasets, in the order selected."""
@@ -770,12 +899,6 @@ class DatasetsNavigatorTree(qt.QTreeView):
 
         self.doc.walkNodes(addifdatasetsetting, nodetypes=("setting",))
 
-    def keyPressEvent(self, event):
-        """Enter key selects widget."""
-        if event.key() in (qt.Qt.Key.Key_Return, qt.Qt.Key.Key_Enter):
-            self.updateitem.emit()
-            return
-        qt.QTreeView.keyPressEvent(self, event)
 
     def mouseDoubleClickEvent(self, event):
         """Emit updateitem signal if double clicked."""
