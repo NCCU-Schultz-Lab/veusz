@@ -182,6 +182,7 @@ class DatasetTableModelMulti(qt.QAbstractTableModel):
 
         self.changeset = -1
         self.rows = 0
+        self.updateCounts()
 
     def updateCounts(self):
         """Count rows and columns."""
@@ -192,8 +193,12 @@ class DatasetTableModelMulti(qt.QAbstractTableModel):
         rowcounts = self.rowcounts = []
         colcounts = self.colcounts = []
         colattrs = self.colattrs = []
+        # names of the datasets shown, in the same order as rowcounts
+        # (datasets which are not 1D are skipped, so dsidx below counts
+        # only the datasets kept)
+        shownnames = self.shownnames = []
 
-        for dsidx, name in enumerate(self.dsnames):
+        for name in self.dsnames:
             if name not in self.document.data:
                 continue
             dataset = self.document.data[name]
@@ -202,8 +207,10 @@ class DatasetTableModelMulti(qt.QAbstractTableModel):
                 dataset.dimensions != 1):
                 continue
 
+            dsidx = len(rowcounts)
             r = len(dataset.data)+1
             rowcounts.append(r)
+            shownnames.append(name)
             rows = max(rows, r)
 
             attr = []
@@ -316,7 +323,7 @@ class DatasetTableModelMulti(qt.QAbstractTableModel):
 
     def insertRows(self, row, count):
         ops = []
-        for i, name in enumerate(self.dsnames):
+        for i, name in enumerate(self.shownnames):
             if self.rowcounts[i]-1 >= row:
                 ops.append(
                     document.OperationDatasetInsertRow(name, row, count))
@@ -325,7 +332,7 @@ class DatasetTableModelMulti(qt.QAbstractTableModel):
 
     def removeRows(self, row, count):
         ops = []
-        for i, name in enumerate(self.dsnames):
+        for i, name in enumerate(self.shownnames):
             if self.rowcounts[i]-1 >= row:
                 ops.append(
                     document.OperationDatasetDeleteRow(name, row, count))
@@ -739,8 +746,9 @@ class DataEditDialog(VeuszDialog):
                     lines.append( '\t'.join(rowitems) )
                     rowitems = []
                 lastrow = row
-            rowitems.append(
-                str(model.createIndex(row, column).data()) )
+            data = model.createIndex(row, column).data()
+            # empty cells are copied as empty text, not "None"
+            rowitems.append( '' if data is None else str(data) )
         if rowitems:
             lines.append( '\t'.join(rowitems) )
         lines.append('')  # blank line at end

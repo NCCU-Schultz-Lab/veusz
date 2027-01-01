@@ -42,12 +42,15 @@ class HistoryGroupBox(qt.QGroupBox):
 
     def loadHistory(self):
         """Load from settings."""
-        # connect up radio buttons to emit clicked signal
-        for w in self.children():
-            if isinstance(w, qt.QRadioButton):
-                def doemit(widget):
-                    return lambda: self.radioClicked.emit(widget)
-                w.clicked.connect(doemit(w))
+        # connect up radio buttons to emit clicked signal (only once,
+        # as this is called every time the box is shown)
+        if not getattr(self, '_radiosconnected', False):
+            self._radiosconnected = True
+            for w in self.children():
+                if isinstance(w, qt.QRadioButton):
+                    def doemit(widget):
+                        return lambda: self.radioClicked.emit(widget)
+                    w.clicked.connect(doemit(w))
 
         # set item to be checked
         checked = setting.settingdb.get(self.getSettingName(), "")
@@ -66,8 +69,9 @@ class HistoryGroupBox(qt.QGroupBox):
 
     def saveHistory(self):
         """Save to settings."""
-        name = str(self.getRadioChecked().objectName())
-        setting.settingdb[self.getSettingName()] = name
+        checked = self.getRadioChecked()
+        if checked is not None:
+            setting.settingdb[self.getSettingName()] = checked.objectName()
 
     def showEvent(self, event):
         """Show and load history."""

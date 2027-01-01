@@ -419,9 +419,16 @@ class PlotWindow( qt.QGraphicsView ):
         self.createToolbar(parent, menu)
 
     def hideEvent(self, event):
-        """Window closing, so exit rendering threads."""
+        """Window closing or minimised, so exit rendering threads."""
         self.rendercontrol.exitThreads()
         qt.QGraphicsView.hideEvent(self, event)
+
+    def showEvent(self, event):
+        """Restart rendering threads stopped when the window was hidden
+        (a minimised window gets a hide event too)."""
+        qt.QGraphicsView.showEvent(self, event)
+        if not self.rendercontrol.threads:
+            self.rendercontrol.updateNumberThreads()
 
     def sizeHint(self):
         """Return size hint for window."""
@@ -1286,6 +1293,7 @@ class PlotWindow( qt.QGraphicsView ):
 
             # draw the data into the buffer
             # errors cause an exception window to pop up
+            phelper = None
             try:
                 phelper = document.PaintHelper(
                     self.document, size,
@@ -1301,8 +1309,9 @@ class PlotWindow( qt.QGraphicsView ):
                 self.docchangeset = self.document.changeset
                 d.exec()
 
-            self.painthelper = phelper
-            self.rendercontrol.addJob(phelper)
+            if phelper is not None:
+                self.painthelper = phelper
+                self.rendercontrol.addJob(phelper)
         else:
             self.painthelper = None
             self.pagenumber = 0
@@ -1466,8 +1475,10 @@ class PlotWindow( qt.QGraphicsView ):
 
         # need to take account of scroll bars when deciding size
         viewportsize = self.maximumViewportSize()
-        aspectwin = viewportsize.width() / viewportsize.height()
         r = self.pixmapitem.boundingRect()
+        if viewportsize.height() == 0 or r.width() == 0 or r.height() == 0:
+            return
+        aspectwin = viewportsize.width() / viewportsize.height()
         aspectplot = r.width() / r.height()
 
         width = viewportsize.width()

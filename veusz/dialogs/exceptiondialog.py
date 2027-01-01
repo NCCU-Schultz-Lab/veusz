@@ -244,7 +244,7 @@ class ExceptionDialog(VeuszDialog):
     def saveButtonSlot(self):
         filename = qt.QFileDialog.getSaveFileName(self, 'Save File')
         if filename[0]:
-            f = open(filename[0], 'w')
+            f = open(filename[0], 'w', encoding='utf8')
             f.write(createReportText(self.backtrace))
             f.close()
 

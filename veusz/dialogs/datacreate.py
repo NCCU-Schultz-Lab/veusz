@@ -136,8 +136,9 @@ class DataCreateDialog(VeuszDialog):
                 # parametric dataset
                 self.parametricradio.click()
                 p = ds.parametric
-                self.tstartedit.setText( '%g' % p[0] )
-                self.tendedit.setText( '%g' % p[1] )
+                # repr keeps every digit ('%g' rounds to 6 figures)
+                self.tstartedit.setText( repr(float(p[0])) )
+                self.tendedit.setText( repr(float(p[1])) )
                 self.tstepsedit.setText( str(p[2]) )
 
             # make sure name is set
@@ -154,13 +155,16 @@ class DataCreateDialog(VeuszDialog):
             self.valueradio.click()
             # make sure name is set
             self.nameedit.setText(dsname)
-            # set expressions
+            # number of steps of this dataset
+            self.numstepsedit.setText( str(ds.numsteps) )
+            # set expressions (repr keeps every digit)
             for part in self.dsedits:
                 data = getattr(ds, 'range_%s' % part)
                 if data is None:
                     text = ''
                 else:
-                    text = '%g:%g' % data
+                    text = '%s:%s' % (
+                        repr(float(data[0])), repr(float(data[1])))
                 self.dsedits[part].setText(text)
 
     def editsEditSlot(self, dummytext):

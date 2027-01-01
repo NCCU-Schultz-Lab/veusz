@@ -309,9 +309,24 @@ class Document(qt.QObject):
         """Reload linked datasets from their files.
         If filenames is a set(), only reload from these filenames
 
+        The reload is an operation, so it can be undone.
+
         Returns a tuple of
         - List of datasets read
         - Dict of tuples containing dataset names and number of errors
+        """
+
+        if not self.getLinkedFiles(filenames=filenames):
+            return ([], {})
+
+        from .operations import OperationDataReloadLinked
+        op = OperationDataReloadLinked(filenames)
+        return self.applyOperation(op)
+
+    def reloadLinkedDatasetsNoUndo(self, filenames=None):
+        """Reload linked datasets without recording an undo step.
+        Used by OperationDataReloadLinked.
+        Returns same as reloadLinkedDatasets.
         """
 
         links = self.getLinkedFiles(filenames=filenames)

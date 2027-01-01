@@ -285,7 +285,7 @@ class PreferencesDialog(VeuszDialog):
         self.externalNewVerCheck.setChecked(setdb['vercheck_disabled'])
         if utils.disableVersionChecks:
             self.externalNewVerCheck.setEnabled(False)
-        self.externalNewVerCheck.setChecked(setdb['feedback_disabled'])
+        self.externalFeedbackCheck.setChecked(setdb['feedback_disabled'])
         if utils.disableFeedback:
             self.externalFeedbackCheck.setEnabled(False)
 
@@ -451,10 +451,12 @@ class PreferencesDialog(VeuszDialog):
         setdb['external_pythonpath'] = self.externalPythonPath.text()
         # where to find ghostscript
         setdb['external_ghostscript'] = self.externalGhostscript.text()
-        # version updates
-        setdb['vercheck_disabled'] = self.externalNewVerCheck.isChecked()
-        # feedback
-        setdb['feedback_disabled'] = self.externalFeedbackCheck.isChecked()
+        # version updates and feedback (not written when the feature is
+        # switched off in this build, so the user's own choice is kept)
+        if self.externalNewVerCheck.isEnabled():
+            setdb['vercheck_disabled'] = self.externalNewVerCheck.isChecked()
+        if self.externalFeedbackCheck.isEnabled():
+            setdb['feedback_disabled'] = self.externalFeedbackCheck.isChecked()
 
         # security
         setdb['secure_dirs'] = [

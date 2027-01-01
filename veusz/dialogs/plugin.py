@@ -167,6 +167,22 @@ def runPlugin(window, doc, plugin, fields):
         raise RuntimeError("Invalid plugin class")
 
     resultstext = ''
+    op = None
+    applied = False
+
+    def unwind():
+        """Remove the effect of a failed operation."""
+        if applied:
+            # undo through the document, so the undo list stays in step
+            if doc.historyundo and doc.historyundo[-1] is op:
+                doc.undoOperation()
+                doc.historyredo.pop()
+            else:
+                op.undo(doc)
+        elif mode == 'tools' and op is not None:
+            # a tools plugin may have made changes before failing
+            op.undo(doc)
+
     try:
         with utils.OverrideCursor():
             # use correct operation class for different plugin types
@@ -175,10 +191,18 @@ def runPlugin(window, doc, plugin, fields):
             elif mode == 'dataset':
                 # a bit of a hack as we don't give currentwidget to this plugin
                 del fields['currentwidget']
+                # Run the plugin once before the document is changed,
+                # so an error stops here and is shown. After the change,
+                # the first update (from anything redrawing) would only
+                # log the error and leave empty datasets.
+                plugins.DatasetPluginManager(
+                    plugin, doc, fields, raiseerrors=True).update(
+                        raiseerrors=True)
                 op = document.OperationDatasetPlugin(
                     plugin, fields, raiseerrors=True)
 
             results = doc.applyOperation(op)
+            applied = True
 
             # evaluate datasets using plugin to check it works
             if mode == 'dataset':
@@ -189,13 +213,13 @@ def runPlugin(window, doc, plugin, fields):
 
     except (plugins.ToolsPluginException, plugins.DatasetPluginException) as ex:
         # unwind operations
-        op.undo(doc)
+        unwind()
 
         qt.QMessageBox.warning(
             window, _("Error in %s") % plugin.name, str(ex))
 
     except Exception:
-        op.undo(doc)
+        unwind()
 
         # show exception dialog
         exceptiondialog.ExceptionDialog(sys.exc_info(), window).exec()

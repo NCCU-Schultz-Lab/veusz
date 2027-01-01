@@ -257,6 +257,16 @@ class CapturingDialog(VeuszDialog):
         self.displaytimer.start(1000)
         self.readtimer.start(10)
 
+        # set when the dialog is closed with Finish or Cancel
+        self.closedbybutton = False
+
+    def closeEvent(self, event):
+        """Closing the window by other means counts as Cancel, so the
+        stream is closed and the temporary update is removed."""
+        if not self.closedbybutton:
+            self.slotCancel()
+        VeuszDialog.closeEvent(self, event)
+
     def slotReadTimer(self):
         """Time to read more data."""
         try:
@@ -320,6 +330,8 @@ class CapturingDialog(VeuszDialog):
     def slotFinish(self):
         """Finish capturing and save the results."""
 
+        self.closedbybutton = True
+
         # close down timers
         self.streamCaptureFinished('')
 
@@ -336,6 +348,8 @@ class CapturingDialog(VeuszDialog):
 
     def slotCancel(self):
         """Cancel capturing."""
+
+        self.closedbybutton = True
 
         # close down timers
         self.streamCaptureFinished('')

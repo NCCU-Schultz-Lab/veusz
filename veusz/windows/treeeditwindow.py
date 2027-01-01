@@ -807,6 +807,7 @@ class TreeEditDock(qt.QDockWidget):
         # construct tree
         self.treemodel = WidgetTreeModel(document)
         self.treeview = WidgetTreeView(self.treemodel)
+        self.treemodel.sigRenameRefused.connect(self.slotRenameRefused)
         self.document.sigWiped.connect(self.slotDocumentWiped)
 
         # receive change in selection
@@ -1342,8 +1343,9 @@ class TreeEditDock(qt.QDockWidget):
         self.document.basewidget.buildFlatWidgetList(widgetlist)
 
         # find indices of widgets to be deleted - find one to select after
-        indexes = [widgetlist.index(w) for w in widgets]
-        if -1 in indexes:
+        try:
+            indexes = [widgetlist.index(w) for w in widgets]
+        except ValueError:
             raise RuntimeError("Invalid widget in list of selected widgets")
         minindex = min(indexes)
 
@@ -1364,6 +1366,23 @@ class TreeEditDock(qt.QDockWidget):
         # select the next widget (we have to select root first!)
         self.selectWidget(self.document.basewidget)
         self.selectWidget(nextwidget)
+
+    def slotRenameRefused(self, index, name, reason):
+        """Say why a rename was refused and let the user try again."""
+        self.parentwin.statusBar().showMessage(reason, 8000)
+
+        pindex = qt.QPersistentModelIndex(index)
+
+        def reopen():
+            # open the editor again with the text that was typed
+            if not pindex.isValid():
+                return
+            self.treeview.edit(qt.QModelIndex(pindex))
+            editor = self.treeview.focusWidget()
+            if isinstance(editor, qt.QLineEdit):
+                editor.setText(name)
+                editor.selectAll()
+        qt.QTimer.singleShot(0, reopen)
 
     def slotWidgetRename(self):
         """Allows the user to rename the selected widget."""
