@@ -119,7 +119,7 @@ class FitReportDock(qt.QDockWidget):
             name = w.statsDatasetName()
             key.append((
                 w.path, id(self.document.data.get(name)) if name else None,
-                w.settings.fitResult))
+                w.settings.fitResult, w.isFitStale()))
         return tuple(key)
 
     def updateReport(self):
