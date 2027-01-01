@@ -32,6 +32,7 @@ from .. import utils
 from .. import plugins
 from . import exceptiondialog
 from .veuszdialog import VeuszDialog
+from ..qtwidgets.historycheck import HistoryCheck
 
 def _(text, disambiguation=None, context="ImportDialog"):
     """Translate text."""
@@ -141,6 +142,16 @@ class ImportDialog(VeuszDialog):
         self.filenameedit.setCompleter(c)
 
         self.linkcheckbox.default = True
+
+        # plot the imported datasets straight away (as the Data
+        # panel's Plot menu does)
+        self.plotcheckbox = HistoryCheck(_('Import and &plot'), self)
+        self.plotcheckbox.setObjectName('plotcheckbox')
+        self.plotcheckbox.setToolTip(_(
+            'After importing, plot the new datasets: the first column is '
+            'X and each other column becomes one curve, in the selected '
+            'graph if it has none yet, otherwise on a new page'))
+        self.gridLayout_4.addWidget(self.plotcheckbox, 2, 0)
 
         # further defaults
         self.encodingcombo.defaultlist = utils.encodings
@@ -278,12 +289,15 @@ class ImportDialog(VeuszDialog):
         prefix, suffix = self.getPrefixSuffix(filename)
         tags = self.tagcombo.currentText().split()
 
+        nundo = len(self.document.historyundo)
         try:
             with utils.OverrideCursor():
                 with self.document.suspend():
                     importtab.doImport(
                         self.document, filename, linked, encoding,
                         prefix, suffix, tags)
+            if self.plotcheckbox.isChecked():
+                self.plotImported(nundo)
         except IOError as e:
             qt.QMessageBox.warning(
                 self, _("Veusz"),
@@ -293,6 +307,25 @@ class ImportDialog(VeuszDialog):
             # show exception dialog
             d = exceptiondialog.ExceptionDialog(sys.exc_info(), self)
             d.exec()
+
+    def plotImported(self, nundo):
+        """Plot the datasets made by the import, if it added an
+        operation to the undo history after position nundo."""
+
+        from ..document import labplotdatasets
+
+        hist = self.document.historyundo
+        if len(hist) <= nundo:
+            return
+        # datasets in the order the import made them (columns)
+        names = list(getattr(hist[-1], 'outdatasets', None) or [])
+        treeedit = getattr(self.mainwindow, 'treeedit', None)
+        widget = treeedit.selwidgets[0] if (
+            treeedit is not None and treeedit.selwidgets) else None
+        graph = labplotdatasets.plotAfterImport(
+            self.document, names, widget)
+        if graph is not None and treeedit is not None:
+            treeedit.selectWidget(graph)
 
     def retnDatasetInfo(self, dsnames, linked, filename):
         """Return a list of information for the dataset names given."""

@@ -22,6 +22,8 @@
   * Offset curves (waterfall): shift each xy curve in a graph by a
     constant step from the one before, to make a stacked or waterfall
     plot of spectra, and optionally label each curve at its right end.
+  * Fill key text from dataset names: give every curve in a graph
+    that has no key text the name of the dataset it plots.
 
 These use numpy only.
 """
@@ -339,6 +341,92 @@ class OffsetCurvesPlugin(ToolsPlugin):
                 if name in doc.data:
                     doc.applyOperation(operations.OperationDatasetDelete(name))
 
+class FillKeyTextPlugin(ToolsPlugin):
+    """Set empty key text of plotters to their dataset names."""
+
+    menu = (LAB_MENU, _('Fill key text from dataset names'),)
+    name = 'Lab fill key text'
+    description_short = _('Give each curve with no key text the name '
+                          'of the dataset it plots')
+    description_full = _(
+        'Set the key text of every curve, fit and bar chart in the '
+        'chosen widget (usually a graph) that has no key text to the '
+        'name of its Y dataset, so that a key lists them.\n'
+        'Units in brackets at the end of a name are kept, and a '
+        'trailing error suffix such as "_err" or " sd" is left out. '
+        'Key text already typed is not changed.')
+
+    def __init__(self):
+        """Define fields."""
+        self.fields = [
+            field.FieldWidget(
+                'widget', descr=_('Graph (or page) holding the curves'),
+                default=''),
+        ]
+
+    @staticmethod
+    def _dsName(val):
+        """A dataset name (or expression) from a dataset setting value,
+        or None."""
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        return None
+
+    @classmethod
+    def keyTextFor(klass, widget):
+        """Return (setting name, new value) for a plotter with no key
+        text, or None if there is nothing to fill."""
+        from ..document.labplotdatasets import keyTextFromName
+
+        s = widget.settings
+        wtype = widget.typename
+        if wtype == 'bar':
+            if any(k for k in s.keys):
+                return None
+            names = [klass._dsName(v) for v in s.lengths]
+            if not names or not all(names):
+                return None
+            return ('keys', tuple(keyTextFromName(n) for n in names))
+
+        if 'key' not in s or s.key:
+            return None
+        if wtype in ('xy', 'fit') and 'yData' in s:
+            name = klass._dsName(s.yData)
+            if name is None:
+                return None
+            text = keyTextFromName(name)
+            if wtype == 'fit':
+                text = _('%s fit') % text
+            return ('key', text)
+        return None
+
+    def apply(self, ifc, fields):
+        """Fill in the key text."""
+
+        from ..document import operations
+
+        doc = ifc.document
+        root = doc.resolveWidgetPath(None, fields['widget'] or '/')
+
+        ops = []
+        todo = [root]
+        while todo:
+            w = todo.pop(0)
+            todo += list(w.children)
+            if not w.isplotter:
+                continue
+            res = self.keyTextFor(w)
+            if res is not None:
+                ops.append(operations.OperationSettingSet(
+                    w.settings.get(res[0]), res[1]))
+
+        if not ops:
+            raise ToolsPluginException(
+                _('No curves without key text were found'))
+        doc.applyOperation(operations.OperationMultiple(
+            ops, descr=_('fill key text')))
+
 toolspluginregistry += [
     OffsetCurvesPlugin,
+    FillKeyTextPlugin,
 ]
