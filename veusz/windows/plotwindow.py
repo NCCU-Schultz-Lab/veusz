@@ -1353,7 +1353,19 @@ class PlotWindow( qt.QGraphicsView ):
         # select the widget under the cursor and offer to copy or
         # paste its formatting
         if 'edit.copyformat' in self.vzactions:
-            self.selectWidgetAtPos(event.pos())
+            widget = self.selectWidgetAtPos(event.pos())
+
+            # actions on the widget, shared with the widget tree
+            if widget is not None and 'edit.duplicate' in self.vzactions:
+                for name in (
+                        'edit.cut', 'edit.copy', 'edit.paste',
+                        'edit.duplicate', 'edit.delete', 'edit.hide',
+                        'edit.movey2'):
+                    act = self.vzactions.get(name)
+                    if act is not None and act.isVisible():
+                        menu.addAction(act)
+                menu.addSeparator()
+
             menu.addAction(self.vzactions['edit.copyformat'])
             menu.addAction(self.vzactions['edit.pasteformat'])
             menu.addSeparator()
@@ -1401,14 +1413,16 @@ class PlotWindow( qt.QGraphicsView ):
         menu.exec(qt.QCursor.pos())
 
     def selectWidgetAtPos(self, pos):
-        """Select the widget at the window position, if any."""
+        """Select the widget at the window position, if any, and
+        return it (or None)."""
         if self.painthelper is None or self.document.getNumberPages() == 0:
-            return
+            return None
         scenepos = self.mapToScene(pos)
         widget = self.painthelper.identifyWidgetAtPoint(
             scenepos.x(), scenepos.y(), antialias=self.antialias)
         if widget is not None:
             self.sigWidgetClicked.emit(widget, 'new')
+        return widget
 
     def actionForceUpdate(self):
         """Force an update for the graph."""

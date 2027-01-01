@@ -56,6 +56,8 @@ This lab build adds features to Veusz 4.2.1, and in a few places it also behaves
 | Undo history | 10 steps | 50 steps, set in Preferences (see `undo-history.md`) |
 | New graph or other widget added from the toolbar or menus | Upstream defaults | Lab defaults for widgets added by hand. Scripts and saved documents are not affected |
 | Opening a `.csv` or `.tsv` file in the import dialog | The CSV tab | The Lab CSV tab, which guesses the delimiter, decimal comma and header rows (see `lab-csv-import.md`). The standard CSV tab is still there |
+| Move up and Move down with several widgets selected | Only the first selected widget moves | All selected widgets move, in one undo step (see `plot-building.md`) |
+| Delete and F2 keys in the widget tree or plot | Nothing (Delete and Rename had no key) | Delete the selected widgets, and rename the selected widget. They do not act while typing in a text box |
 
 ## Fitting
 

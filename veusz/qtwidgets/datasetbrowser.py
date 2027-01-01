@@ -629,6 +629,95 @@ class DatasetsNavigatorTree(qt.QTreeView):
             useasmenu = menu.addMenu(_("Use as"))
             self.getMenuUseAs(useasmenu, datasets[0])
 
+        # plot the datasets in one step
+        if self.mainwindow is not None:
+            plotmenu = menu.addMenu(_("Plot"))
+            self.addPlotActions(plotmenu, dsnames)
+
+    def selectedDatasetNames(self):
+        """Names of the selected datasets, in the order selected."""
+        names = []
+        for idx in self.selectionModel().selectedRows():
+            node = self.model.objFromIndex(idx)
+            if isinstance(node, DatasetNode):
+                names.append(node.datasetName())
+        return names
+
+    def addPlotActions(self, menu, dsnames=None):
+        """Add the "Plot" actions for datasets dsnames (or the
+        selected datasets when the menu is shown, if None)."""
+
+        from ..document import labplotdatasets as lpd
+
+        def plotfn(mode):
+            return lambda: self.plotDatasets(
+                self.selectedDatasetNames() if dsnames is None
+                else dsnames, mode)
+
+        actgraph = menu.addAction(
+            _("Plot in selected graph"), plotfn('graph'))
+        actgraph.setToolTip(_(
+            "Plot the datasets in the graph selected in the widget tree: "
+            "the first dataset is X and each of the others is one curve"))
+        menu.addAction(
+            _("Plot in new graph on this page"), plotfn('newgraph'))
+        menu.addAction(
+            _("Plot on new page"), plotfn('newpage'))
+        menu.setToolTipsVisible(True)
+
+        def updateenabled():
+            names = (
+                self.selectedDatasetNames() if dsnames is None else dsnames)
+            ok = any(lpd.isPlottable(self.doc, n) for n in names)
+            for act in menu.actions():
+                act.setEnabled(ok)
+            actgraph.setEnabled(
+                ok and lpd.findGraph(self._plotTargetWidget()) is not None)
+        updateenabled()
+        menu.aboutToShow.connect(updateenabled)
+
+    def _plotTargetWidget(self):
+        """Widget selected in the widget tree, or the page shown in
+        the plot window if that is the root."""
+        mw = self.mainwindow
+        widget = None
+        sel = getattr(getattr(mw, 'treeedit', None), 'selwidgets', None)
+        if sel:
+            widget = sel[0]
+        if widget is None or widget is self.doc.basewidget:
+            pages = self.doc.basewidget.children
+            try:
+                num = mw.plot.getPageNumber()
+            except AttributeError:
+                num = 0
+            if 0 <= num < len(pages):
+                widget = pages[num]
+            else:
+                widget = None
+        return widget
+
+    def plotDatasets(self, dsnames, mode):
+        """Plot datasets in one step (see labplotdatasets)."""
+
+        from ..document import labplotdatasets as lpd
+
+        op = lpd.OperationPlotDatasets(
+            dsnames, mode, widget=self._plotTargetWidget())
+        try:
+            graph = self.doc.applyOperation(op)
+        except RuntimeError as e:
+            qt.QMessageBox.warning(self, _("Plot - Veusz"), str(e))
+            return
+
+        mw = self.mainwindow
+        treeedit = getattr(mw, 'treeedit', None)
+        if treeedit is not None and graph is not None:
+            treeedit.selectWidget(graph)
+        if op.skipped and hasattr(mw, 'statusBar'):
+            mw.statusBar().showMessage(
+                _("Not plotted (not one-dimensional numeric data): %s")
+                % ', '.join(op.skipped), 8000)
+
     def filenameContextMenu(self, nodes, menu):
         """Return context menu for filenames."""
 
@@ -803,6 +892,18 @@ class DatasetBrowser(qt.QWidget):
             readonly=readonly, filterdims=filterdims, filterdtype=filterdtype,
             checkable=checkable)
         self.layout.addWidget(self.navtree)
+
+        # button to plot the selected datasets
+        if mainwin is not None and not readonly:
+            self.plotbutton = qt.QPushButton(_("Plot"))
+            self.plotbutton.setMinimumHeight(buttonheight)
+            self.plotbutton.setToolTip(_(
+                "Plot the selected datasets: the first is X and each of "
+                "the others becomes one curve"))
+            self.plotmenu = qt.QMenu(self.plotbutton)
+            self.navtree.addPlotActions(self.plotmenu)
+            self.plotbutton.setMenu(self.plotmenu)
+            self.optslayout.insertWidget(1, self.plotbutton)
 
     def slotGrpChanged(self, action):
         """Grouping changed by user."""

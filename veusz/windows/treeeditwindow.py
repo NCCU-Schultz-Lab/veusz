@@ -788,6 +788,20 @@ class PropertiesDock(qt.QDockWidget):
         """Update properties when selected widgets change."""
         self.proplist.updateProperties(setnsproxy, showformatting=False)
 
+class _OperationDuplicate(document.OperationMultiple):
+    """Paste operations for duplicating widgets, as one step which
+    returns the new widgets."""
+
+    def __init__(self, operations):
+        document.OperationMultiple.__init__(
+            self, operations, descr=_('duplicate'))
+
+    def do(self, doc):
+        newwidgets = []
+        for op in self.operations:
+            newwidgets += op.do(doc) or []
+        return newwidgets
+
 class TreeEditDock(qt.QDockWidget):
     """A dock window presenting widgets as a tree."""
 
@@ -851,11 +865,17 @@ class TreeEditDock(qt.QDockWidget):
         m.addMenu(self.parentwin.menus['edit.select'])
         m.addSeparator()
 
+        # add a widget under the selected one
+        self.addmenu = m.addMenu(_('Add'))
+        self.addmenu.aboutToShow.connect(self.updateAddMenu)
+        m.addSeparator()
+
         # actions on widget(s)
         for act in (
                 'edit.cut', 'edit.copy', 'edit.copy_as_image', 'edit.paste',
+                'edit.duplicate',
                 'edit.moveup', 'edit.movedown', 'edit.delete',
-                'edit.rename'
+                'edit.rename', 'edit.movey2',
         ):
             m.addAction(self.vzactions[act])
 
@@ -866,6 +886,15 @@ class TreeEditDock(qt.QDockWidget):
         m.addSeparator()
         m.addAction(self.vzactions['edit.show'])
         m.addAction(self.vzactions['edit.hide'])
+
+    def updateAddMenu(self):
+        """List the widgets that can be added under the selection."""
+        menu = self.addmenu
+        menu.clear()
+        for name in self.widgetactions:
+            act = self.vzactions[name]
+            if act.isVisible() and act.isEnabled():
+                menu.addAction(act)
 
     def slotDocumentWiped(self):
         """If the document is wiped, reselect root widget."""
@@ -940,6 +969,9 @@ class TreeEditDock(qt.QDockWidget):
 
         self.vzactions['add.axismenu'].setEnabled(
             self.vzactions['add.axis'].isEnabled())
+        for act in ('add.axis-y2', 'add.axis-x2'):
+            self.vzactions[act].setEnabled(
+                self.vzactions['add.axis'].isEnabled())
 
         # exclusive widgets
         nonorth = self.vzactions['add.nonorthpoint'].isEnabled()
@@ -963,8 +995,25 @@ class TreeEditDock(qt.QDockWidget):
 
         for act in ('edit.cut', 'edit.copy', 'edit.delete',
                     'edit.moveup', 'edit.movedown', 'edit.rename',
-                    'edit.copyformat'):
+                    'edit.copyformat', 'edit.duplicate'):
             self.vzactions[act].setEnabled(isnotroot)
+
+        # second axis: only for widgets in a graph which use a y axis
+        movable = self._secondAxisWidgets()
+        act = self.vzactions['edit.movey2']
+        act.setVisible(bool(movable))
+        act.setEnabled(bool(movable))
+        if movable and all(
+                w.settings.yAxis == self._secondAxisName(w.parent, False)
+                for w in movable):
+            act.setText(_('Move to first Y axis'))
+            act.setStatusTip(_(
+                'Plot the selected widgets against the first Y axis'))
+        else:
+            act.setText(_('Move to second Y axis'))
+            act.setStatusTip(_(
+                'Plot the selected widgets against a second Y axis on '
+                'the right, made if needed'))
 
         # show or hide widgets
         hidden = [
@@ -989,6 +1038,7 @@ class TreeEditDock(qt.QDockWidget):
 
         self.addslots = {}
         self.vzactions = actions = self.parentwin.vzactions
+        self.widgetactions = ()
         for widgettype in (
                 'page', 'grid', 'graph', 'axis',
                 'axis-broken', 'axis-function',
@@ -1064,11 +1114,31 @@ class TreeEditDock(qt.QDockWidget):
             'edit.delete': a(
                 self, _('Remove selected widgets'), _('&Delete'),
                 self.slotWidgetDelete,
-                icon='kde-edit-delete'),
+                icon='kde-edit-delete', key='Delete'),
             'edit.rename': a(
                 self, _('Renames the selected widget'), _('&Rename'),
                 self.slotWidgetRename,
-                icon='kde-edit-rename'),
+                icon='kde-edit-rename', key='F2'),
+            'edit.duplicate': a(
+                self, _('Make a copy of the selected widgets just after '
+                        'them'), _('D&uplicate'),
+                self.slotWidgetDuplicate,
+                icon='kde-edit-copy', key='Ctrl+D'),
+            'edit.movey2': a(
+                self, _('Plot the selected widgets against a second Y '
+                        'axis on the right, made if needed'),
+                _('Move to second Y axis'),
+                self.slotMoveToSecondAxis),
+            'add.axis-y2': a(
+                self, _('Add a second Y axis on the right of the graph'),
+                _('Second Y axis (right)'),
+                lambda: self.slotAddSecondAxis('vertical'),
+                icon='button_axis'),
+            'add.axis-x2': a(
+                self, _('Add a second X axis along the top of the graph'),
+                _('Second X axis (top)'),
+                lambda: self.slotAddSecondAxis('horizontal'),
+                icon='button_axis'),
             'edit.show': a(
                 self, _('Show selected widgets'), _('Show'),
                 self.slotWidgetShow,
@@ -1141,6 +1211,8 @@ class TreeEditDock(qt.QDockWidget):
             'add.axis',
             'add.axis-broken',
             'add.axis-function',
+            'add.axis-y2',
+            'add.axis-x2',
         )])
         actions['add.axismenu'].setMenu(axismenu)
         actions['add.axismenu'].triggered.connect(actions['add.axis'].trigger)
@@ -1154,6 +1226,7 @@ class TreeEditDock(qt.QDockWidget):
                 'edit.paste',
                 'edit.copyformat',
                 'edit.pasteformat',
+                'edit.duplicate',
                 'edit.delete',
                 'edit.rename',
                 'edit.moveup',
@@ -1185,6 +1258,19 @@ class TreeEditDock(qt.QDockWidget):
         self.parentwin.menus['edit.select'].aboutToShow.connect(
             self.updateSelectMenu)
 
+        self.widgetactions = widgetactions
+
+        # Delete, F2 and Ctrl+D act only when the widget tree or the
+        # plot has the keyboard focus, so they never take keys typed
+        # into a text box elsewhere
+        plot = getattr(self.parentwin, 'plot', None)
+        for name in ('edit.delete', 'edit.rename', 'edit.duplicate'):
+            act = actions[name]
+            act.setShortcutContext(qt.Qt.ShortcutContext.WidgetShortcut)
+            self.treeview.addAction(act)
+            if plot is not None:
+                plot.addAction(act)
+
     def slotMakeWidgetButton(self, wc):
         """User clicks button to make widget."""
         self.makeWidget(wc.typename)
@@ -1193,11 +1279,12 @@ class TreeEditDock(qt.QDockWidget):
         a = self.vzactions['add.shapemenu']
         a.menu().popup( qt.QCursor.pos() )
 
-    def makeWidget(self, widgettype, autoadd=True, name=None):
+    def makeWidget(self, widgettype, autoadd=True, name=None, settings=None):
         """Called when an add widget button is clicked.
         widgettype is the type of widget
         autoadd specifies whether to add default children
         if name is set this name is used if possible (ie no other children have it)
+        settings is an optional dict of setting paths and values to set
         """
 
         # if no widget selected, bomb out
@@ -1217,6 +1304,9 @@ class TreeEditDock(qt.QDockWidget):
             defaults = {
                 k.replace('/', '__'): v
                 for k, v in klass.newWidgetDefaults().items()}
+        if settings:
+            defaults.update({
+                k.replace('/', '__'): v for k, v in settings.items()})
 
         # make the new widget and update the document
         w = self.document.applyOperation(
@@ -1423,17 +1513,165 @@ class TreeEditDock(qt.QDockWidget):
         direction is -1 for 'up' and +1 for 'down'
         """
 
+        sel = [w for w in self.selwidgets if w.parent is not None]
+        if not sel:
+            return
+
+        # move the widgets in tree order, starting with the one which
+        # is furthest in the direction of the move, so that they keep
+        # their order
+        flat = []
+        self.document.basewidget.buildFlatWidgetList(flat)
+        sel.sort(key=flat.index, reverse=(direction > 0))
+
+        self.document.applyOperation(
+            document.OperationMultiple(
+                [document.OperationWidgetMoveUpDown(w, direction)
+                 for w in sel],
+                descr=_('move')))
+
+        # re-highlight moved widgets
+        self.selectWidget(sel[0])
+        for w in sel[1:]:
+            self.selectWidget(w, mode='add')
+
+    def slotWidgetDuplicate(self):
+        """Paste a copy of the selected widgets just after them."""
+
+        sel = [w for w in self.selwidgets if w.parent is not None]
+        if not sel:
+            return
+
+        # widgets are duplicated with the others of the same parent,
+        # and placed after the last of them
+        byparent = {}
+        for w in sel:
+            byparent.setdefault(w.parent, []).append(w)
+
+        ops = []
+        for parent, wlist in byparent.items():
+            wlist.sort(key=parent.children.index)
+            mime = document.getWidgetMime(
+                document.generateWidgetsMime(wlist))
+            index = parent.children.index(wlist[-1]) + 1
+            ops.append(document.OperationWidgetPaste(
+                parent, mime, index=index))
+
+        newwidgets = self.document.applyOperation(
+            _OperationDuplicate(ops))
+
+        if newwidgets:
+            self.selectWidget(newwidgets[0])
+            for w in newwidgets[1:]:
+                self.selectWidget(w, mode='add')
+
+    def _secondAxisWidgets(self):
+        """Selected widgets which can move to a second y axis: those
+        with a Y axis setting, directly in an ordinary graph."""
+        return [
+            w for w in self.selwidgets
+            if 'yAxis' in w.settings and w.parent is not None and
+            w.parent.typename == 'graph'
+        ]
+
+    @staticmethod
+    def _secondAxisName(graph, create, direction='vertical'):
+        """Name of the second axis in graph: an existing axis called
+        y2 (x2), or, with create, a free name for a new one; else None.
+        """
+        stem = 'y' if direction == 'vertical' else 'x'
+        num = 2
+        while True:
+            name = '%s%i' % (stem, num)
+            w = graph.getChild(name)
+            if w is None:
+                return name if create else None
+            if isinstance(w, widgets.Axis) and not create:
+                return name
+            num += 1
+
+    @staticmethod
+    def _secondAxisOps(graph, name, direction):
+        """Operations to make a second axis called name on the right
+        (or top) of graph. If the graph's margin on that side is
+        narrower than on the other, it is widened to match, so that
+        the tick labels fit on the page."""
+
+        vals = {
+            k.replace('/', '__'): v for k, v in
+            widgets.Axis.newWidgetDefaults().items()}
+        vals.update({'direction': direction, 'otherPosition': 1.})
+        ops = [document.OperationWidgetAdd(graph, 'axis', name=name, **vals)]
+
+        units = {
+            'cm': 72/2.54, 'mm': 72/25.4, 'pt': 1., 'in': 72.,
+            'inch': 72., '"': 72.}
+        def topts(val):
+            m = setting.Distance.distre.match(val)
+            if m is None or m.group(2) not in units:
+                return None
+            try:
+                return float(m.group(1)) * units[m.group(2)]
+            except ValueError:
+                return None
+
+        if direction == 'vertical':
+            near, far = 'leftMargin', 'rightMargin'
+        else:
+            near, far = 'bottomMargin', 'topMargin'
+        s = graph.settings
+        nearpts, farpts = topts(s.get(near).val), topts(s.get(far).val)
+        if nearpts is not None and farpts is not None and farpts < nearpts:
+            ops.append(document.OperationSettingSet(
+                s.get(far), s.get(near).val))
+        return ops
+
+    def slotAddSecondAxis(self, direction):
+        """Add a second y axis on the right (or x axis on top)."""
         if not self.selwidgets:
             return
-        # widget to move
-        w = self.selwidgets[0]
+        graph = document.getSuitableParent('axis', self.selwidgets[0])
+        if graph is None:
+            return
+        name = self._secondAxisName(graph, True, direction=direction)
+        self.document.applyOperation(document.OperationMultiple(
+            self._secondAxisOps(graph, name, direction),
+            descr=_('add second axis')))
+        axis = graph.getChild(name)
+        if axis is not None:
+            self.selectWidget(axis)
 
-        # actually move the widget
-        self.document.applyOperation(
-            document.OperationWidgetMoveUpDown(w, direction) )
+    def slotMoveToSecondAxis(self):
+        """Move the selected plotters to the graph's second y axis,
+        making it if needed, or back to the first if all are on it."""
 
-        # re-highlight moved widget
-        self.selectWidget(w)
+        movable = self._secondAxisWidgets()
+        if not movable:
+            return
+
+        ops = []
+        back = all(
+            w.settings.yAxis == self._secondAxisName(w.parent, False)
+            for w in movable)
+        madeaxis = set()
+        for w in movable:
+            graph = w.parent
+            if back:
+                target = 'y'
+            else:
+                target = self._secondAxisName(graph, False)
+                if target is None:
+                    target = self._secondAxisName(graph, True)
+                    if graph not in madeaxis:
+                        madeaxis.add(graph)
+                        ops += self._secondAxisOps(graph, target, 'vertical')
+            ops.append(document.OperationSettingSet(
+                w.settings.get('yAxis'), target))
+
+        self.document.applyOperation(document.OperationMultiple(
+            ops, descr=_('move to second axis') if not back
+            else _('move to first axis')))
+        self._enableCorrectButtons()
 
     def slotWidgetHide(self):
         """Hide selected widgets."""
