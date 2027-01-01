@@ -60,6 +60,13 @@ def substituteDatasets(datasets, expression, thispart):
             bits[i] = "_DS_(%s, %s)" % (repr(bit), repr(part))
             dslist.append(bit)
 
+        elif bit in datasets:
+            # a dataset with this full name exists (such as
+            # "peak_data"), so use it rather than a part of another
+            # dataset ("peak")
+            bits[i] = "_DS_(%s, %s)" % (repr(bit), repr(part))
+            dslist.append(bit)
+
         else:
             bitbits = bit.split('_')
             if len(bitbits) > 1:
@@ -324,6 +331,12 @@ class DatasetExpression(Dataset1DBase):
                 oldsize = evalout.shape[0]
                 evalout = N.resize(evalout, data.shape)
                 evalout[oldsize:] = N.nan
+            # store errors with the same signs as other datasets do:
+            # negative errors negative, others positive
+            if part == 'nerr':
+                evalout = -N.abs(evalout)
+            else:
+                evalout = N.abs(evalout)
         else:
             if evalout.shape == ():
                 # zero dimensional - make a single point
@@ -490,15 +503,19 @@ def getGridAxis(data, tolerant=True):
 
     if len(data.shape) != 1:
         raise DatasetExpressionException('Array is not 1D')
-    if len(data) < 2:
-        raise DatasetExpressionException('Two values required to convert to 2D')
+    if len(data) < 1:
+        raise DatasetExpressionException('No values to convert to 2D')
     if not N.all(N.isfinite(data)):
         raise DatasetExpressionException(
             'Non-finite coordinate values when constructing 2D dataset')
+    if N.all(data == data[0]):
+        # all points in one row or column: a grid of a single cell
+        return N.array([data[0]]), N.zeros(len(data), dtype=N.intp), True
 
     centres, idx = _clusterValues(data, tolerant=tolerant)
     if len(centres) < 2:
-        raise DatasetExpressionException('Could not identify delta')
+        # values equal apart from rounding: a single cell
+        return centres, idx, True
 
     # is the grid regular (with possible missing values)?  As in
     # standard Veusz, a grid is regular if every step is a multiple of
@@ -613,7 +630,25 @@ class Dataset2DXYZExpression(Dataset2DBase):
 
         zvals = N.array(evaluated['exprz'], dtype=N.float64).ravel()
         try:
-            xg, yg, ncollide = gridXYZ(evaluated['exprx'], evaluated['expry'])
+            xvals = N.array(evaluated['exprx'], dtype=N.float64).ravel()
+            yvals = N.array(evaluated['expry'], dtype=N.float64).ravel()
+        except (ValueError, TypeError):
+            self.document.log(
+                _("Error constructing 2D dataset: %s") %
+                'Expression is not an array')
+            return None
+        if len(xvals) == len(yvals) == len(zvals):
+            # leave out points without a position
+            finite = N.isfinite(xvals) & N.isfinite(yvals)
+            if not N.all(finite):
+                self.document.log(
+                    _("Warning: %i points without finite x and y were "
+                      "left out when constructing 2D dataset") %
+                    N.count_nonzero(~finite))
+                xvals, yvals, zvals = (
+                    xvals[finite], yvals[finite], zvals[finite])
+        try:
+            xg, yg, ncollide = gridXYZ(xvals, yvals)
         except DatasetExpressionException as e:
             self.document.log(
                 _("Error constructing 2D dataset: %s") % str(e))
@@ -628,6 +663,9 @@ class Dataset2DXYZExpression(Dataset2DBase):
             return None
 
         def rangecent(cent, regular):
+            if len(cent) == 1:
+                # a single row or column of cells, of unit width
+                return (cent[0]-0.5, cent[0]+0.5), None
             if regular:
                 step = cent[1]-cent[0]
                 return (cent[0]-step*0.5, cent[-1]+step*0.5), None

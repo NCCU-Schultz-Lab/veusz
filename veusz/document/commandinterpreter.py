@@ -262,7 +262,10 @@ class CommandInterpreter:
 
         #print(name, args, namedargs)
         try:
-            retn = eval('%s(*_tmp_args0, **_tmp_args1)' % name)
+            # evaluate in the interpreter's namespace, where the
+            # commands are defined
+            retn = eval(
+                '%s(*_tmp_args0, **_tmp_args1)' % name, self.globals)
         except Exception as e:
             # return exception picked if exception
             retn = e

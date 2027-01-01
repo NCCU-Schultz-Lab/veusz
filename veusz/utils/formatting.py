@@ -157,6 +157,10 @@ engsuffixes = (
 def formatEngineering(num, fmtarg, locale=None):
     """Engineering suffix format notation using SI suffixes."""
 
+    if not math.isfinite(num):
+        # no suffix for infinite or undefined values
+        return ('%' + fmtarg + 'g') % num
+
     if num != 0.:
         logindex = math.log10( abs(num) ) / 3.
 
@@ -174,7 +178,13 @@ def formatEngineering(num, fmtarg, locale=None):
         suffix = ''
         val = num
 
-    text = ('%' + fmtarg + 'g%s') % (val, suffix)
+    text = ('%' + fmtarg + 'g') % val
+    if 'e' in text:
+        # a precision smaller than the number of digits before the
+        # point gives an exponent (3e+02m for 300m): write the
+        # rounded value without one
+        text = ('%' + fmtarg.split('.')[0] + '.0f') % val
+    text += suffix
     if locale is not None:
         text = text.replace('.', locale.decimalPoint())
     return text

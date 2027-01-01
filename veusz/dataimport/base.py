@@ -292,12 +292,18 @@ class OperationDataImportBase:
         self.outcustoms = []
         # invalid conversions
         self.outinvalids = {}
+        # messages about what was done to the data (such as renamed
+        # columns or skipped datasets), written to the console log
+        self.outwarnings = []
 
         # remember datasets in document for undo
         self.oldcustoms = None
 
         # do actual import
         retn = self.doImport()
+
+        for msg in self.outwarnings:
+            document.log(msg)
 
         # these are custom values returned from the plugin
         if self.outcustoms:

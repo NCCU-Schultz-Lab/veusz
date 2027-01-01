@@ -125,11 +125,22 @@ class ReadCSV:
 
         self.params = params
         self.numericlocale = qt.QLocale(params.numericlocale)
+        # A number with a single group separator and no decimal mark,
+        # such as "1,234" in a locale which groups thousands with
+        # commas, is not read: such a file nearly always uses the
+        # separator as a decimal mark, and the number would be wrong
+        # by a factor of 1000 without any message. Unambiguous numbers
+        # such as "1,234.5" or "1,234,567" are still read.
+        self.ambiguousgroup_re = re.compile(
+            r'^\s*[+-]?[0-9]{1,3}%s[0-9]{3}\s*$' %
+            re.escape(self.numericlocale.groupSeparator()))
         self.datere = re.compile(
             utils.dateStrToRegularExpression(params.dateformat))
 
         # created datasets. Each name is associated with a list
         self.data = {}
+        # messages about what was done to the data
+        self.warnings = []
 
     def _generateName(self, column):
         """Generate a name for a column."""
@@ -184,10 +195,43 @@ class ReadCSV:
                 break
         return dtype, self.params.prefix + name + self.params.suffix
 
+    def _uniqueName(self, colnum, colname):
+        """Give a column a name of its own, if another column in use
+        already has the same name.
+
+        Otherwise two columns with the same header (such as "time,
+        signal, time, signal") would be merged cell by cell into one
+        dataset. A repeated name gets a suffix: name_2, name_3...
+        A header which reappears further down the same column (a
+        new block of the same data) keeps its name.
+        """
+        def inuse(name):
+            return any(
+                n == name for c, n in self.colnames.items() if c != colnum)
+
+        if not inuse(colname):
+            return colname
+        base, sep, err = colname.partition('\0')
+        i = 2
+        while True:
+            newname = '%s_%i%s%s' % (base, i, sep, err)
+            if not inuse(newname):
+                if not sep:
+                    msg = (
+                        "CSV import: column %i has the same name as "
+                        "another column (%s); it was imported as %s" % (
+                            colnum+1, base, newname))
+                    if msg not in self.warnings:
+                        self.warnings.append(msg)
+                return newname
+            i += 1
+
     def _setNameAndType(self, colnum, colname, coltype):
         """Set a name for column number given column name and type."""
         while colnum >= len(self.coltypes):
             self.coltypes.append('')
+
+        colname = self._uniqueName(colnum, colname)
 
         if colname in self.nametypes:
             # if there is an existing dataset with the same name,
@@ -203,9 +247,16 @@ class ReadCSV:
         if colname not in self.data:
             self.data[colname] = []
 
+    def _toDouble(self, val):
+        """Convert text to a number in the locale chosen.
+        Returns (value, ok)."""
+        if self.ambiguousgroup_re.match(val):
+            return 0., False
+        return self.numericlocale.toDouble(val)
+
     def _guessType(self, val):
         """Guess type for new dataset."""
-        v, ok = self.numericlocale.toDouble(val)
+        v, ok = self._toDouble(val)
         if ok:
             return 'float'
         m = self.datere.match(val)
@@ -280,14 +331,41 @@ class ReadCSV:
                 # never followed by a value, and are left out.
                 self.colblanks[colnum] += 1
         else:
-            if self.params.headermode == '1st':
-                # no more headers, so fill with invalid number
+            if self.params.headermode == '1st' or not self._lineIsHeader():
+                # Not a header, so fill with an invalid number. In
+                # multiple header mode a cell such as "N/A" or "-"
+                # among numbers on its row is a missing value, not
+                # the name of a new dataset: otherwise the rest of
+                # the column would silently move to another dataset.
                 self._addPendingBlanks(colnum)
                 self.data[self.colnames[colnum]].append(N.nan)
             else:
                 # start a new dataset if conversion failed
                 coltype, name = self._getNameAndColType(colnum, col)
                 self._setNameAndType(colnum, name.strip(), coltype)
+
+    def _lineIsHeader(self):
+        """In multiple header mode, whether the current line can be a
+        line of new headers.
+
+        This is so if none of its cells in numeric or date columns
+        (or columns of unknown type) can be read as a number or a
+        date. Cells in text columns and blank cells are not counted.
+        """
+        if self.lineheader is None:
+            header = True
+            for colnum, col in enumerate(self.currentline):
+                if col.strip() == '':
+                    continue
+                if ( colnum < len(self.coltypes) and
+                     colnum in self.colnames and
+                     self.coltypes[colnum] == 'string' ):
+                    continue
+                if self._guessType(col) != 'string':
+                    header = False
+                    break
+            self.lineheader = header
+        return self.lineheader
 
     def _addPendingBlanks(self, colnum):
         """Add values for the blank cells passed over in a column
@@ -324,7 +402,7 @@ class ReadCSV:
         try:
             # convert text to data type of column
             if ctype == 'float':
-                v, ok = self.numericlocale.toDouble(col)
+                v, ok = self._toDouble(col)
                 if not ok:
                     raise ValueError
             elif ctype == 'date':
@@ -397,6 +475,9 @@ class ReadCSV:
                 all(col.strip() == '' for col in line) )
             if wholeblank:
                 oldblanks = dict(self.colblanks)
+
+            self.currentline = line
+            self.lineheader = None
 
             # iterate over items on line
             for colnum, col in enumerate(line):

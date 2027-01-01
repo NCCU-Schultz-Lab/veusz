@@ -121,11 +121,14 @@ class Dataset1DBase(DatasetConcreteBase):
             neg = neg + self.nerr
 
         for v in val, pos, neg:
+            # infinite values (such as from a division by zero) would
+            # stretch the axis to its limits
+            v = v[N.isfinite(v)]
             if noneg:
                 v = v[v>0]
             if len(v) > 0:
-                axrange[0] = min(axrange[0], N.nanmin(v))
-                axrange[1] = max(axrange[1], N.nanmax(v))
+                axrange[0] = min(axrange[0], v.min())
+                axrange[1] = max(axrange[1], v.max())
 
     def rangeVisit(self, fn):
         '''Call fn on data points and error values, in order to get range.'''
@@ -221,6 +224,17 @@ class Dataset(Dataset1DBase):
     def saveDataDumpToText(self, fileobj, name):
         '''Save data to file.
         '''
+
+        if len(self.data) == 0:
+            # an import of no values would make no dataset at all
+            args = [repr(name), '[]']
+            for part, arg in (
+                    ('serr', 'symerr'), ('perr', 'poserr'),
+                    ('nerr', 'negerr')):
+                if getattr(self, part) is not None:
+                    args.append('%s=[]' % arg)
+            fileobj.write('SetData(%s)\n' % ', '.join(args))
+            return
 
         # build up descriptor
         descriptor = datasetNameToDescriptorName(name) + '(numeric)'

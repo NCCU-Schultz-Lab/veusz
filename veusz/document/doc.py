@@ -62,6 +62,12 @@ def getSuitableParent(widgettype, initialwidget):
         parent = parent.parent
     return parent
 
+def _utcnowiso():
+    """Current UTC time in ISO format, without a time zone suffix
+    (datetime.utcnow is deprecated)."""
+    return datetime.datetime.now(
+        datetime.timezone.utc).replace(tzinfo=None).isoformat()
+
 class DocSuspend:
     """Handle document updates/suspensions."""
     def __init__(self, doc):
@@ -433,7 +439,7 @@ class Document(qt.QObject):
         fileobj.write('# Veusz %s (version %s)\n' % (type, utils.version()))
         fileobj.write(
             '# Saved at %s\n\n' %
-            datetime.datetime.utcnow().isoformat())
+            _utcnowiso())
 
     def saveDatasetTags(self, fileobj):
         """Write dataset tags to output file"""
@@ -499,7 +505,7 @@ class Document(qt.QObject):
         # groups in output hdf5
         vszgrp = fileobj.create_group('Veusz')
         vszgrp.attrs['vsz_version'] = utils.version()
-        vszgrp.attrs['vsz_saved_at'] = datetime.datetime.utcnow().isoformat()
+        vszgrp.attrs['vsz_saved_at'] = _utcnowiso()
         vszgrp.attrs['vsz_format'] = 1  # version number (currently unused)
         datagrp = vszgrp.create_group('Data')
         docgrp = vszgrp.create_group('Document')
@@ -507,6 +513,9 @@ class Document(qt.QObject):
         textstream = StringIO()
 
         self._writeFileHeader(textstream, 'saved document')
+
+        # write compatibility level, as in the text format
+        textstream.write('SetCompatLevel(%s)\n' % self.compatlevel)
 
         # add file directory to import path if we know it
         reldirname = None

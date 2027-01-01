@@ -66,8 +66,14 @@ class StylesheetDialog(VeuszDialog):
 
     def loadStyleSheet(self, filename):
         """Load the given stylesheet."""
-        self.document.applyOperation(
-            document.OperationLoadStyleSheet(filename) )
+        from .unsafeprompt import loadFileChecked
+        try:
+            loadFileChecked(self, self.document, filename)
+        except (EnvironmentError, RuntimeError) as e:
+            qt.QMessageBox.warning(
+                self, _("Error - Veusz"),
+                _("Unable to load style sheet '%s'\n\n%s") % (
+                    filename, getattr(e, 'strerror', None) or str(e)))
 
     def fillStyleList(self):
         """Fill list of styles."""

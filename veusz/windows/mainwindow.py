@@ -319,13 +319,13 @@ class MainWindow(qt.QMainWindow):
         filename = setdb['stylesheet_default']
         if filename:
             try:
-                self.document.applyOperation(
-                    document.OperationLoadStyleSheet(filename) )
-            except EnvironmentError as e:
+                from ..dialogs.unsafeprompt import loadFileChecked
+                loadFileChecked(self, self.document, filename)
+            except (EnvironmentError, RuntimeError) as e:
                 qt.QMessageBox.warning(
                     self, _("Error - Veusz"),
                     _("Unable to load default stylesheet '%s'\n\n%s") %
-                    (filename, e.strerror))
+                    (filename, getattr(e, 'strerror', None) or str(e)))
             else:
                 # reset any modified flag
                 self.document.setModified(False)
@@ -336,13 +336,14 @@ class MainWindow(qt.QMainWindow):
         filename = setdb['custom_default']
         if filename:
             try:
-                self.document.applyOperation(
-                    document.OperationLoadCustom(filename) )
-            except EnvironmentError as e:
+                from ..dialogs.unsafeprompt import loadFileChecked
+                loadFileChecked(
+                    self, self.document, filename, custom=True)
+            except (EnvironmentError, RuntimeError) as e:
                 qt.QMessageBox.warning(
                     self, _("Error - Veusz"),
                     _("Unable to load custom definitions '%s'\n\n%s") %
-                    (filename, e.strerror))
+                    (filename, getattr(e, 'strerror', None) or str(e)))
             else:
                 # reset any modified flag
                 self.document.setModified(False)

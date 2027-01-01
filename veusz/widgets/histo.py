@@ -106,13 +106,17 @@ def doBinning(data, weights=None,
     sbkd = scaling_bkd[scaling]
     sdata = sfwd(data)
 
+    # automatic limits come from the values that can be shown (for
+    # example, zero and negative values are left out on a log scale)
+    finitedata = sdata[N.isfinite(sdata)]
+
     if minval=='Auto' or minval is None:
-        minval = N.nanmin(sdata)
+        minval = finitedata.min() if len(finitedata) else N.nan
     else:
         minval = sfwd(minval)
 
     if maxval=='Auto' or maxval is None:
-        maxval = N.nanmax(sdata)
+        maxval = finitedata.max() if len(finitedata) else N.nan
     else:
         maxval = sfwd(maxval)
 
@@ -171,7 +175,11 @@ def doBinning(data, weights=None,
 
     if calcmode in {
             'fraction', 'fraction-cumulative', 'fraction-cumulative-reverse'}:
-        invcts = 1/len(data)
+        # fractions of the total weight, or of the number of points
+        if weights is not None:
+            invcts = 1/N.nansum(weights)
+        else:
+            invcts = 1/len(data)
         hist = hist * invcts
         if perr is not None:
             perr *= invcts

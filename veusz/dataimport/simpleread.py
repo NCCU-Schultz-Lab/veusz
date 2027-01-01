@@ -216,6 +216,10 @@ class DescriptorPart:
         self.columns = tuple(columns)
 
         self.errorcount = 0
+        # number of values added for short rows
+        self.padcount = 0
+        # keys of thedatasets written by this part
+        self.keysused = set()
 
         self.single = idxrange is None
         if self.single:
@@ -223,8 +227,14 @@ class DescriptorPart:
         else:
             self.startindex, self.stopindex = idxrange
 
-    def readFromStream(self, stream, thedatasets, block=None):
-        """Read data from stream, and write to thedatasets."""
+    def readFromStream(self, stream, thedatasets, block=None, pad=False):
+        """Read data from stream, and write to thedatasets.
+
+        If pad is True and the line runs out of values, the missing
+        columns are filled with a missing value (nan, or an empty
+        string for text), so that the values of later rows stay on
+        the same row in every column.
+        """
 
         # loop over column range
         for index in range(self.startindex, self.stopindex+1):
@@ -243,7 +253,10 @@ class DescriptorPart:
                 # get next column and return if we run out of data
                 val = stream.nextColumn()
                 if val is None:
-                    return
+                    if not pad:
+                        return
+                    self._padValue(name, col, thedatasets)
+                    continue
                 # append a suffix to specify whether error or value
                 # \0 is used as the user cannot enter it
                 fullname = '%s\0%s' % (name, col)
@@ -253,10 +266,14 @@ class DescriptorPart:
                     dataset = thedatasets[fullname]
                 except KeyError:
                     dataset = thedatasets[fullname] = []
+                self.keysused.add(fullname)
 
                 if not self.datatype:
                     # try to guess type of data
                     self.datatype = guessDataType(val)
+                    if self.datatype == 'string':
+                        # padding added before the type was known
+                        self._fixPaddingForText(thedatasets)
 
                 # convert according to datatype
                 if self.datatype == 'float':
@@ -285,6 +302,23 @@ class DescriptorPart:
 
                 # add data into dataset
                 dataset.append(dat)
+
+    def _padValue(self, name, col, thedatasets):
+        """Add a missing value for a column absent from a short row."""
+        fullname = '%s\0%s' % (name, col)
+        dataset = thedatasets.setdefault(fullname, [])
+        self.keysused.add(fullname)
+        dataset.append('' if self.datatype == 'string' else N.nan)
+        self.padcount += 1
+
+    def _fixPaddingForText(self, thedatasets):
+        """Replace nan padding by empty strings once a part is
+        known to hold text."""
+        for key in self.keysused:
+            vals = thedatasets.get(key, [])
+            for i, v in enumerate(vals):
+                if isinstance(v, float) and v != v:
+                    vals[i] = ''
 
     def setOutput(self, thedatasets, outmap, block=None,
                   linkedfile=None,
@@ -500,6 +534,8 @@ class SimpleRead:
         self.datasets = {}
         self.blocks = None
         self.tail = None
+        # number of rows which were short of values
+        self.paddedrows = 0
 
     def _parseDescriptor(self, descriptor):
         """Take a descriptor, and parse it into its individual parts."""
@@ -519,6 +555,22 @@ class SimpleRead:
         else:
             self._readDataUnblocked(stream, ignoretext)
 
+    def _padTotal(self):
+        return sum(p.padcount for p in self.parts)
+
+    def _shouldPad(self, stream):
+        """Whether a short row should be padded with missing values.
+
+        Only lines which contain values are padded, and only when the
+        descriptor names more than one column (when columns are made
+        automatically, there is nothing to keep in step).
+        """
+        if self.autodescr or not stream.remainingline:
+            return False
+        ncols = sum(
+            len(p.columns)*(p.stopindex-p.startindex+1) for p in self.parts)
+        return ncols > 1
+
     def _readDataUnblocked(self, stream, ignoretext):
         """Read in that data from the stream."""
 
@@ -536,14 +588,20 @@ class SimpleRead:
                    text_start_re.match(stream.remainingline[0]) and
                    len(self.parts) > 0 and
                    self.parts[0].datatype != 'string' and
-                   stream.remainingline[0] not in ('inf', 'nan') ):
+                   stream.remainingline[0].lower() not in (
+                       'inf', '+inf', '-inf', 'nan', '+nan', '-nan',
+                       'infinity', '+infinity', '-infinity') ):
                 # ignore the line if it is text and ignore text is on
                 # and first column is not text
                 pass
             else:
                 # normal text
+                pad = self._shouldPad(stream)
+                before = self._padTotal()
                 for p in self.parts:
-                    p.readFromStream(stream, self.datasets)
+                    p.readFromStream(stream, self.datasets, pad=pad)
+                if self._padTotal() != before:
+                    self.paddedrows += 1
 
                 # automatically create parts if data are remaining
                 if self.autodescr:
@@ -577,8 +635,13 @@ class SimpleRead:
                     block += 1
             else:
                 # read in data
+                pad = self._shouldPad(stream)
+                before = self._padTotal()
                 for p in self.parts:
-                    p.readFromStream(stream, self.datasets, block=block)
+                    p.readFromStream(
+                        stream, self.datasets, block=block, pad=pad)
+                if self._padTotal() != before:
+                    self.paddedrows += 1
 
                 # automatically create parts if data are remaining
                 if self.autodescr:

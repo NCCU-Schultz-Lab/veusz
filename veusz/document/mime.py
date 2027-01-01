@@ -19,14 +19,20 @@
 ##############################################################################
 
 from itertools import count
+import ast
 import base64
 
 from io import StringIO
 from .. import qtall as qt
+from .. import utils
 
 from . import doc
 from . import operations
 from . import widgetfactory
+
+def _(text, disambiguation=None, context='Mime'):
+    """Translate text."""
+    return qt.QCoreApplication.translate(context, text, disambiguation)
 
 # mime type for copy and paste
 widgetmime = 'text/x-vnd.veusz-widget-3'
@@ -169,8 +175,34 @@ def getMimeWidgetPaths(data):
     lines = data.split('\n')
 
     numwidgets = int(lines[0])
-    paths = [eval(x) for x in lines[3:3+4*numwidgets:4]]
+    paths = [ast.literal_eval(x) for x in lines[3:3+4*numwidgets:4]]
     return paths
+
+def checkPasteText(document, text):
+    """Check commands from the clipboard before running them.
+
+    Unless the document is trusted, text with potentially unsafe code
+    (as for opening a document), or which calls a command that writes
+    files, is refused with a RuntimeError.
+    """
+    if document.evaluate.inSecureMode():
+        return
+    from .commandinterface import CommandInterface
+    try:
+        utils.compileChecked(text, mode='exec')
+    except utils.SafeEvalException:
+        raise RuntimeError(
+            _('The pasted text contains potentially unsafe code, and '
+              'was not pasted'))
+    except ValueError as e:
+        raise RuntimeError(str(e))
+    for node in ast.walk(ast.parse(text)):
+        if ( isinstance(node, ast.Call) and
+             isinstance(node.func, ast.Name) and
+             node.func.id in CommandInterface.unsafe_commands ):
+            raise RuntimeError(
+                _('The pasted text contains a command which writes '
+                  'files (%s), and was not pasted') % node.func.id)
 
 def isWidgetMimePastable(parentwidget, mimedata):
     """Is widget mime data suitable to paste at parentwidget?"""
@@ -243,6 +275,11 @@ class OperationWidgetPaste(operations.OperationMultiple):
 
         index = self.index
 
+        # check the commands before running any of them
+        mlines = self.mimedata.split('\n')
+        checkPasteText(
+            document, '\n'.join(mlines[1+4*int(mlines[0]):]))
+
         # get document to keep track of changes for undo/redo
         document.batchHistory(self)
 
@@ -256,7 +293,7 @@ class OperationWidgetPaste(operations.OperationMultiple):
         # get types, names and number of lines for widgets
         types = lines[1:1+4*numwidgets:4]
         names = lines[2:2+4*numwidgets:4]
-        names = [eval(name) for name in names]
+        names = [ast.literal_eval(name) for name in names]
         if self.newnames is not None:
             names = self.newnames
         # paths = lines[3:3+4*numwidgets:4] (not required here)
@@ -331,6 +368,9 @@ class OperationDataPaste(operations.Operation):
         """Do the data paste."""
 
         from . import commandinterpreter
+
+        # check the commands before running them
+        checkPasteText(thisdoc, self.data)
 
         # write data into a temporary document
         tempdoc = doc.Document()

@@ -24,6 +24,7 @@
 import re
 import sys
 import json
+import hashlib
 
 import numpy as N
 
@@ -148,7 +149,7 @@ def minuitFit(evalfunc, params, names, values, xvals, yvals, yserr,
     fixedres = ["    %s = %g (fixed)" % (n, m.values[n])
                 for n in names if n in fixed]
     dof = len(yvals) - len(free)
-    redchi2 = retchi2 / dof
+    redchi2 = retchi2 / dof if dof > 0 else float('nan')
 
     if verbose:
         if have_err:
@@ -505,9 +506,60 @@ class Fit(FunctionPlotter):
         if result is None:
             return ''
         try:
-            return utils.fitstats.formatReport(result)
+            report = utils.fitstats.formatReport(result)
         except (KeyError, ValueError, TypeError, IndexError):
             return ''
+        if self.isFitStale(result):
+            report = (
+                _('Settings or data have changed since this fit. '
+                  'Fit again to update this report.') + '\n\n' + report)
+        return report
+
+    def fitStateKey(self, values=None):
+        """A short text which changes when anything the fit depends on
+        changes: the function, the fit variable and its limits, the
+        parameter values and the data."""
+        s = self.settings
+        if values is None:
+            values = s.values
+        h = hashlib.sha1()
+        h.update(repr((
+            s.function, s.variable, s.fitMin, s.fitMax, s.fitRange,
+            s.xData, s.yData,
+            sorted((k, float(v)) for k, v in values.items()),
+        )).encode('utf-8'))
+        for name in ('xData', 'yData'):
+            ds = s.get(name).getData(self.document)
+            if ds is None:
+                h.update(b'none')
+                continue
+            for part in ('data', 'serr', 'perr', 'nerr'):
+                v = getattr(ds, part, None)
+                h.update(part.encode('ascii'))
+                if v is not None:
+                    h.update(N.ascontiguousarray(v, dtype=N.float64).tobytes())
+        return h.hexdigest()[:16]
+
+    def isFitStale(self, result=None):
+        """Whether the stored fit no longer matches the widget."""
+        if result is None:
+            result = self.getFitResult()
+        if not result or 'state' not in result:
+            # no record (fits from earlier versions)
+            return False
+        try:
+            return result['state'] != self.fitStateKey()
+        except Exception:
+            return False
+
+    def _fitMessage(self, msg, error=False):
+        """Show a message about the fit in the console window (and on
+        the terminal: standard error for errors)."""
+        if error:
+            sys.stderr.write(msg + '\n')
+        else:
+            print(msg)
+        self.document.log(msg)
 
     def outputPrefix(self):
         """Start of the names of datasets written by fitting."""
@@ -616,13 +668,18 @@ class Fit(FunctionPlotter):
         # FIXME: loads of error handling!!
         d = self.document
 
-        # choose dataset depending on fit variable
+        # choose dataset depending on fit variable: xvals always holds
+        # the fit variable, and yvals the values being fitted
         if s.variable == 'x':
-            xvals = s.get('xData').getData(d).data
+            xdata = s.get('xData').getData(d)
             ydata = s.get('yData').getData(d)
         else:
-            xvals = s.get('yData').getData(d).data
+            xdata = s.get('yData').getData(d)
             ydata = s.get('xData').getData(d)
+        if xdata is None or ydata is None:
+            self._fitMessage(_('Fit data are missing. Not fitting.'), error=True)
+            return
+        xvals = xdata.data
         yvals = ydata.data
         yserr = ydata.serr
 
@@ -636,17 +693,28 @@ class Fit(FunctionPlotter):
         # if there are no errors on data
         if yserr is None:
             if ydata.perr is not None and ydata.nerr is not None:
-                print("Warning: Symmeterising positive and negative errors")
+                self._fitMessage(
+                    _("Warning: Symmetrising positive and negative errors"))
                 yserr = N.sqrt( 0.5*(ydata.perr**2 + ydata.nerr**2) )
+            elif ydata.perr is not None or ydata.nerr is not None:
+                # only one side given: use it for both
+                self._fitMessage(
+                    _("Warning: Using one-sided errors as symmetric errors"))
+                yserr = N.abs(
+                    ydata.perr if ydata.perr is not None else ydata.nerr)
             else:
                 realerrors = False
                 err = s.defErr
                 if s.defErrType == 'absolute':
-                    print(f"Warning: No errors on values. Assuming absolute {err} errors.")
+                    self._fitMessage(_(
+                        "Warning: No errors on values. Assuming absolute "
+                        "%g errors.") % err)
                     yserr = err + yvals*0
                     weighting = 'equal'
                 else: # relative
-                    print(f"Warning: No errors on values. Assuming fractional {err} errors.")
+                    self._fitMessage(_(
+                        "Warning: No errors on values. Assuming fractional "
+                        "%g errors.") % err)
                     yserr = N.abs(yvals*err)
                     yserr[yserr < 1e-8] = 1e-8
                     weighting = 'relative'
@@ -654,16 +722,15 @@ class Fit(FunctionPlotter):
         # if the fitRange parameter is on, we chop out data outside the
         # range of the axis
         if s.fitRange:
-            # get ranges for axes
-            if s.variable == 'x':
-                drange = self.parent.getAxes((s.xAxis,))[0].getPlottedRange()
-                mask = N.logical_and(xvals >= drange[0], xvals <= drange[1])
-            else:
-                drange = self.parent.getAxes((s.yAxis,))[0].getPlottedRange()
-                mask = N.logical_and(yvals >= drange[0], yvals <= drange[1])
+            # get range of the axis of the fit variable (a reversed
+            # axis gives its range high to low)
+            axname = s.xAxis if s.variable == 'x' else s.yAxis
+            drange = self.parent.getAxes((axname,))[0].getPlottedRange()
+            lo, hi = min(drange), max(drange)
+            mask = N.logical_and(xvals >= lo, xvals <= hi)
             xvals, yvals, yserr = xvals[mask], yvals[mask], yserr[mask]
-            print("Fitting %s from %g to %g" % (
-                s.variable, drange[0], drange[1]))
+            self._fitMessage(
+                _("Fitting %s from %g to %g") % (s.variable, lo, hi))
 
         evalenv = self.initEnviron()
         def evalfunc(params, xvals):
@@ -677,33 +744,29 @@ class Fit(FunctionPlotter):
                 self.document.log(str(e))
                 return N.nan
 
-        # minimum set for fitting
-        if s.fitMin != 'Auto':
-            if s.variable == 'x':
-                mask = xvals >= s.fitMin
-            else:
-                mask = yvals >= s.fitMin
-            xvals, yvals, yserr = xvals[mask], yvals[mask], yserr[mask]
+        # equal lengths are needed for the masks below
+        if len(xvals) != len(yvals) or len(xvals) != len(yserr):
+            self._fitMessage(_('Fit data not equal in length. Not fitting.'), error=True)
+            return
 
-        # maximum set for fitting
+        # minimum and maximum of the fit variable (xvals holds it,
+        # whichever variable is chosen)
+        if s.fitMin != 'Auto':
+            mask = xvals >= s.fitMin
+            xvals, yvals, yserr = xvals[mask], yvals[mask], yserr[mask]
         if s.fitMax != 'Auto':
-            if s.variable == 'x':
-                mask = xvals <= s.fitMax
-            else:
-                mask = yvals <= s.fitMax
+            mask = xvals <= s.fitMax
             xvals, yvals, yserr = xvals[mask], yvals[mask], yserr[mask]
 
         if s.fitMin != 'Auto' or s.fitMax != 'Auto':
-            print(
-                "Fitting %s between %s and %s"
+            self._fitMessage(
+                _("Fitting %s between %s and %s")
                 % (s.variable, s.fitMin, s.fitMax))
 
         # various error checks
-        if len(xvals) != len(yvals) or len(xvals) != len(yserr):
-            sys.stderr.write(_('Fit data not equal in length. Not fitting.\n'))
-            return
         if len(params) > len(xvals):
-            sys.stderr.write(_('No degrees of freedom for fit. Not fitting\n'))
+            self._fitMessage(
+                _('No degrees of freedom for fit. Not fitting.'), error=True)
             return
 
         # limits on parameters and parameters held fixed
@@ -711,7 +774,7 @@ class Fit(FunctionPlotter):
             lower, upper, fixed = fitbounds.cleanConstraints(
                 paramnames, s.values, s.bounds)
         except ValueError as e:
-            sys.stderr.write(_('%s. Not fitting.\n') % e)
+            self._fitMessage(_('%s. Not fitting.') % e, error=True)
             return
         constrained = bool(
             fixed.any() or N.isfinite(lower).any() or N.isfinite(upper).any())
@@ -726,9 +789,23 @@ class Fit(FunctionPlotter):
         yvals = yvals[finite]
         yserr = yserr[finite]
 
+        # a zero error would give a point infinite weight
+        positive = yserr > 0
+        if not N.all(positive):
+            self._fitMessage(_(
+                'Warning: %i points with a zero error bar were left out '
+                'of the fit') % N.count_nonzero(~positive))
+            xvals = xvals[positive]
+            yvals = yvals[positive]
+            yserr = yserr[positive]
+
         # check length after excluding non-finite values
         if len(xvals) == 0:
-            sys.stderr.write(_('No data values. Not fitting.\n'))
+            self._fitMessage(_('No data values. Not fitting.'), error=True)
+            return
+        if len(params) > len(xvals):
+            self._fitMessage(
+                _('No degrees of freedom for fit. Not fitting.'), error=True)
             return
 
         if minuit is not None and not fixed.all():
@@ -793,10 +870,10 @@ class Fit(FunctionPlotter):
                     scaled=not realerrors, conflevel=s.confLevel,
                     fixed=[n for n, f in zip(paramnames, fixed) if f])
         except Exception as e:
-            sys.stderr.write(
-                _('Could not calculate fit statistics: %s\n') % e)
+            self._fitMessage(
+                _('Could not calculate fit statistics: %s') % e, error=True)
         if result is None:
-            print("chi^2 = %g, dof = %i" % (chi2, dof))
+            self._fitMessage("chi^2 = %g, dof = %i" % (chi2, dof))
 
         # list of operations do we can undo the changes
         operations = []
@@ -808,7 +885,7 @@ class Fit(FunctionPlotter):
         operations.append( document.OperationSettingSet(s.get('chi2'), float(chi2)) )
         operations.append( document.OperationSettingSet(s.get('dof'), int(dof)) )
         if dof <= 0:
-            print(_('No degrees of freedom in fit.\n'))
+            self._fitMessage(_('No degrees of freedom in fit.'))
             redchi2 = -1.
         else:
             redchi2 = float(chi2/dof)
@@ -830,6 +907,9 @@ class Fit(FunctionPlotter):
                 indepvar, xvals.min(), xvals.max())
             result['fitter'] = fitter
             result['weighting'] = weighting
+            # what the fit was made from, to tell later whether the
+            # report still matches the widget and its data
+            result['state'] = self.fitStateKey(values=vals)
 
             # parameters which ended on a limit: their errors mean little
             atbound = []
@@ -926,25 +1006,26 @@ class Fit(FunctionPlotter):
         returns the expression
         """
 
-        paramvals = dict(vals)
         s = self.settings
+        paramvals = {}
+        for name, val in vals.items():
+            text = repr(float(val))
+            if text.startswith('-') or text in ('inf', 'nan'):
+                text = '(%s)' % text
+            paramvals[name] = text
 
         # also substitute in data name for variable
-        if s.variable == 'x':
-            paramvals['x'] = s.xData
-        else:
-            paramvals['y'] = s.yData
+        dataname = s.xData if s.variable == 'x' else s.yData
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', dataname.strip()):
+            dataname = '(%s)' % dataname
+        paramvals[s.variable] = dataname
 
-        # split expression up into parts of text and nums, separated
-        # by non-text/nums
-        parts = re.split('([^A-Za-z0-9.])', s.function)
-
-        # replace part by things in paramvals, if they exist
-        for i, p in enumerate(parts):
-            if p in paramvals:
-                parts[i] = str(paramvals[p])
-
-        return ''.join(parts)
+        # replace whole identifiers (not attributes such as the "sin"
+        # in "N.sin", and not parts of numbers such as "1e5")
+        def repl(m):
+            return paramvals.get(m.group(0), m.group(0))
+        return re.sub(
+            r'(?<![\w.])[A-Za-z_][A-Za-z0-9_]*', repl, s.function)
 
 # allow the factory to instantiate an x,y plotter
 document.thefactory.register(Fit)

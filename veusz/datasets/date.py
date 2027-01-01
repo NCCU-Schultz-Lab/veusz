@@ -84,6 +84,10 @@ class DatasetDateTime(DatasetDateTimeBase):
     def saveDataDumpToText(self, fileobj, name):
         '''Save data to file.
         '''
+        if len(self.data) == 0:
+            # an import of no values would make no dataset at all
+            fileobj.write('SetDataDateTime(%s, [])\n' % repr(name))
+            return
         descriptor = datasetNameToDescriptorName(name) + '(date)'
         fileobj.write( "ImportString(%s,'''\n" % repr(descriptor) )
         fileobj.write( self.datasetAsText() )

@@ -91,10 +91,18 @@ class DatasetHistoGenerator:
             if not islog:
                 return N.linspace(minval, maxval, numbins+1)
             else:
-                if minval <= 0:
-                    minval = 1e-99
-                if maxval <= 0:
-                    maxval = 1e99
+                if minval <= 0 or maxval <= 0:
+                    # use the positive values only, as zero and
+                    # negative values cannot be placed on a log scale
+                    data = self.getData()
+                    pos = data[N.isfinite(data) & (data > 0)] \
+                        if data is not None else N.array([])
+                    if minval <= 0:
+                        minval = pos.min() if len(pos) else 1e-99
+                    if maxval <= 0:
+                        maxval = pos.max() if len(pos) else 1e99
+                    if maxval <= minval:
+                        maxval = minval*10
                 edges = N.geomspace(minval, maxval, numbins+1)
                 edges[1:-1] = N.clip(edges[1:-1], minval, maxval)
                 return edges

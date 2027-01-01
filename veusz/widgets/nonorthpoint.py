@@ -135,14 +135,20 @@ class NonOrthPoint(Widget):
     def updateDataRanges(self, inrange):
         '''Extend inrange to range of data.'''
 
+        # only finite values count (all-nan data leave the range as
+        # it is)
         d1 = self.settings.get('data1').getData(self.document)
         if d1:
-            inrange[0] = min( N.nanmin(d1.data), inrange[0] )
-            inrange[1] = max( N.nanmax(d1.data), inrange[1] )
+            v = d1.data[N.isfinite(d1.data)]
+            if len(v):
+                inrange[0] = min( v.min(), inrange[0] )
+                inrange[1] = max( v.max(), inrange[1] )
         d2 = self.settings.get('data2').getData(self.document)
         if d2:
-            inrange[2] = min( N.nanmin(d2.data), inrange[2] )
-            inrange[3] = max( N.nanmax(d2.data), inrange[3] )
+            v = d2.data[N.isfinite(d2.data)]
+            if len(v):
+                inrange[2] = min( v.min(), inrange[2] )
+                inrange[3] = max( v.max(), inrange[3] )
 
     def pickPoint(self, x0, y0, bounds, distance = 'radial'):
         p = pickable.DiscretePickable(self, 'data1', 'data2',

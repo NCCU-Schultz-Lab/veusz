@@ -536,13 +536,44 @@ class ViewDelegate(qt.QStyledItemDelegate):
             return qt.QStyledItemDelegate.createEditor(
                 self, parent, option, index)
 
+    @staticmethod
+    def exactText(val):
+        """Shortest text (up to 17 significant figures) which reads
+        back as exactly the same number, so that opening and closing
+        a cell does not round its value."""
+        for dp in (14, 15, 16, 17):
+            txt = setting.ui_floattostring(val, maxdp=dp)
+            try:
+                if setting.ui_stringtofloat(txt) == val:
+                    return txt
+            except ValueError:
+                break
+        return txt
+
+    def displayText(self, value, locale):
+        """Show numbers with more figures than Qt's default of 6."""
+        if type(value) is float:
+            return setting.ui_floattostring(value, maxdp=10)
+        return qt.QStyledItemDelegate.displayText(self, value, locale)
+
     def setEditorData(self, editor, index):
         """Override setData to use correct formatting."""
         if type(index.data()) is float:
-            txt = setting.ui_floattostring(index.data())
+            txt = self.exactText(index.data())
             editor.setText(txt)
+            # remember the text, so that closing the cell without a
+            # change does not write the value back
+            editor.setProperty('vz_origtext', txt)
         else:
             qt.QStyledItemDelegate.setEditorData(self, editor, index)
+
+    def setModelData(self, editor, model, index):
+        """Only write the value if the text was changed."""
+        orig = editor.property('vz_origtext')
+        if ( orig is not None and isinstance(editor, qt.QLineEdit) and
+             editor.text() == orig ):
+            return
+        qt.QStyledItemDelegate.setModelData(self, editor, model, index)
 
 class DataEditDialog(VeuszDialog):
     """Dialog for editing and rearranging data sets."""

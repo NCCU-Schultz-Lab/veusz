@@ -173,6 +173,10 @@ class VectorField(plotters.GenericPlotter):
 
         # try to be nice if the datasets don't match
         data1st, data2nd = data1.data, data2.data
+        if ( data1st.ndim != 2 or data2nd.ndim != 2 or
+             data1st.size == 0 or data2nd.size == 0 ):
+            # nothing to draw
+            return
         xw = min(data1st.shape[1], data2nd.shape[1])
         yw = min(data1st.shape[0], data2nd.shape[0])
 
