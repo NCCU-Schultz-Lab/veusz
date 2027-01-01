@@ -119,8 +119,12 @@ class AxisTicks(AxisTicksBase):
         example 0.6/0.1 = 5.999..., which would lose the tick at the
         end of an axis from 0 to 0.6.
         """
-        startmult = int( math.ceil( minval / delta - 1e-9 ) )
-        stopmult = int( math.floor( maxval / delta + 1e-9 ) )
+        rmin, rmax = minval / delta, maxval / delta
+        # only a few units in the last place: a value which really is
+        # a tiny bit inside the range (such as cos(3.141592) on an axis
+        # with an exact range) must not get a tick outside it
+        startmult = int( math.ceil( rmin - 1e-13*max(1., abs(rmin)) ) )
+        stopmult = int( math.floor( rmax + 1e-13*max(1., abs(rmax)) ) )
         return startmult, stopmult
 
     def _tickNums(self, minval, maxval, delta):

@@ -125,13 +125,15 @@ class ReadCSV:
 
         self.params = params
         self.numericlocale = qt.QLocale(params.numericlocale)
-        # Do not read "1,234" as 1234 in a locale which uses a comma
-        # to group thousands: such a file nearly always uses the comma
-        # as a decimal mark instead, and the numbers would be wrong
-        # by a factor of 1000 without any message.
-        self.numericlocale.setNumberOptions(
-            self.numericlocale.numberOptions() |
-            qt.QLocale.NumberOption.RejectGroupSeparator)
+        # A number with a single group separator and no decimal mark,
+        # such as "1,234" in a locale which groups thousands with
+        # commas, is not read: such a file nearly always uses the
+        # separator as a decimal mark, and the number would be wrong
+        # by a factor of 1000 without any message. Unambiguous numbers
+        # such as "1,234.5" or "1,234,567" are still read.
+        self.ambiguousgroup_re = re.compile(
+            r'^\s*[+-]?[0-9]{1,3}%s[0-9]{3}\s*$' %
+            re.escape(self.numericlocale.groupSeparator()))
         self.datere = re.compile(
             utils.dateStrToRegularExpression(params.dateformat))
 
@@ -245,9 +247,16 @@ class ReadCSV:
         if colname not in self.data:
             self.data[colname] = []
 
+    def _toDouble(self, val):
+        """Convert text to a number in the locale chosen.
+        Returns (value, ok)."""
+        if self.ambiguousgroup_re.match(val):
+            return 0., False
+        return self.numericlocale.toDouble(val)
+
     def _guessType(self, val):
         """Guess type for new dataset."""
-        v, ok = self.numericlocale.toDouble(val)
+        v, ok = self._toDouble(val)
         if ok:
             return 'float'
         m = self.datere.match(val)
@@ -393,7 +402,7 @@ class ReadCSV:
         try:
             # convert text to data type of column
             if ctype == 'float':
-                v, ok = self.numericlocale.toDouble(col)
+                v, ok = self._toDouble(col)
                 if not ok:
                     raise ValueError
             elif ctype == 'date':

@@ -552,10 +552,13 @@ class Fit(FunctionPlotter):
         except Exception:
             return False
 
-    def _fitMessage(self, msg):
+    def _fitMessage(self, msg, error=False):
         """Show a message about the fit in the console window (and on
-        the terminal)."""
-        print(msg)
+        the terminal: standard error for errors)."""
+        if error:
+            sys.stderr.write(msg + '\n')
+        else:
+            print(msg)
         self.document.log(msg)
 
     def outputPrefix(self):
@@ -674,7 +677,7 @@ class Fit(FunctionPlotter):
             xdata = s.get('yData').getData(d)
             ydata = s.get('xData').getData(d)
         if xdata is None or ydata is None:
-            self._fitMessage(_('Fit data are missing. Not fitting.'))
+            self._fitMessage(_('Fit data are missing. Not fitting.'), error=True)
             return
         xvals = xdata.data
         yvals = ydata.data
@@ -743,7 +746,7 @@ class Fit(FunctionPlotter):
 
         # equal lengths are needed for the masks below
         if len(xvals) != len(yvals) or len(xvals) != len(yserr):
-            self._fitMessage(_('Fit data not equal in length. Not fitting.'))
+            self._fitMessage(_('Fit data not equal in length. Not fitting.'), error=True)
             return
 
         # minimum and maximum of the fit variable (xvals holds it,
@@ -763,7 +766,7 @@ class Fit(FunctionPlotter):
         # various error checks
         if len(params) > len(xvals):
             self._fitMessage(
-                _('No degrees of freedom for fit. Not fitting.'))
+                _('No degrees of freedom for fit. Not fitting.'), error=True)
             return
 
         # limits on parameters and parameters held fixed
@@ -771,7 +774,7 @@ class Fit(FunctionPlotter):
             lower, upper, fixed = fitbounds.cleanConstraints(
                 paramnames, s.values, s.bounds)
         except ValueError as e:
-            self._fitMessage(_('%s. Not fitting.') % e)
+            self._fitMessage(_('%s. Not fitting.') % e, error=True)
             return
         constrained = bool(
             fixed.any() or N.isfinite(lower).any() or N.isfinite(upper).any())
@@ -798,11 +801,11 @@ class Fit(FunctionPlotter):
 
         # check length after excluding non-finite values
         if len(xvals) == 0:
-            self._fitMessage(_('No data values. Not fitting.'))
+            self._fitMessage(_('No data values. Not fitting.'), error=True)
             return
         if len(params) > len(xvals):
             self._fitMessage(
-                _('No degrees of freedom for fit. Not fitting.'))
+                _('No degrees of freedom for fit. Not fitting.'), error=True)
             return
 
         if minuit is not None and not fixed.all():
@@ -868,7 +871,7 @@ class Fit(FunctionPlotter):
                     fixed=[n for n, f in zip(paramnames, fixed) if f])
         except Exception as e:
             self._fitMessage(
-                _('Could not calculate fit statistics: %s') % e)
+                _('Could not calculate fit statistics: %s') % e, error=True)
         if result is None:
             self._fitMessage("chi^2 = %g, dof = %i" % (chi2, dof))
 
