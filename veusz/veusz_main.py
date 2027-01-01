@@ -123,10 +123,27 @@ def export(exports, docs, options):
     # TODO: validate options
     opttxt = ', '.join(options) if options else ''
 
+    from veusz.document import loader
+
     for expfn, vsz in zip(exports, docs):
         doc = document.Document()
+        # load with the same check for unsafe code as File > Open:
+        # a document with such code is only run with --unsafe-mode
+        # (or from a trusted location)
+        mode = 'hdf5' if vsz.lower().endswith('.vszh5') else 'vsz'
+        try:
+            loader.loadDocument(
+                doc, vsz, mode=mode, callbackunsafe=lambda: False)
+        except loader.LoadError as e:
+            msg = str(e)
+            if 'nsafe' in msg:
+                msg += (
+                    "\nThe document contains potentially unsafe code. "
+                    "If it is from a trusted source, run with "
+                    "--unsafe-mode to export it.")
+            sys.stderr.write("Could not load '%s': %s\n" % (vsz, msg))
+            sys.exit(1)
         ci = document.CommandInterpreter(doc)
-        ci.Load(vsz)
         ci.run('Export(%s, %s)' % (repr(expfn), opttxt))
 
 def convertArgsUnicode(args):

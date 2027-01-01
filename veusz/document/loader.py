@@ -187,6 +187,9 @@ def loadHDF5Dataset2D(datagrp):
 def loadHDF5DatasetDate(datagrp):
     return datasets.DatasetDateTime(data=datagrp['data'])
 
+def loadHDF5DatasetND(datagrp):
+    return datasets.DatasetND(data=N.array(datagrp))
+
 def loadHDF5DatasetText(datagrp):
     data = [d.decode('utf-8') for d in datagrp['data']]
     return datasets.DatasetText(data=data)
@@ -200,14 +203,24 @@ def loadHDF5Datasets(thedoc, hdffile):
         '2d': loadHDF5Dataset2D,
         'date': loadHDF5DatasetDate,
         'text': loadHDF5DatasetText,
+        'nd': loadHDF5DatasetND,
     }
 
     for name in alldatagrp:
         datagrp = alldatagrp[name]
-        datatype = bconv(datagrp.attrs['vsz_datatype'])
         veuszname = utils.unescapeHDFDataName(bconv(name))
+        try:
+            datatype = bconv(datagrp.attrs['vsz_datatype'])
+            func = datafuncs[datatype]
+        except KeyError:
+            # an unknown kind of dataset does not stop the document
+            # from loading
+            thedoc.log(
+                _("Dataset '%s' in the file is of an unknown type and "
+                  "was not loaded") % veuszname)
+            continue
 
-        dataset = datafuncs[datatype](datagrp)
+        dataset = func(datagrp)
         thedoc.setData(veuszname, dataset)
 
 def tagHDF5Datasets(thedoc, hdffile):

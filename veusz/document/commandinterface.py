@@ -823,7 +823,7 @@ class CommandInterface(qt.QObject):
 
     def ExportDatasets(self, filename, datasets=None, format=None,
                        errorstyle='names', encoding='utf-8',
-                       protectformulas=False):
+                       protectformulas=False, overwrite=True):
         """Write datasets to a data file.
 
         filename is the name of the file to write
@@ -841,6 +841,9 @@ class CommandInterface(qt.QObject):
          csv and tsv files gets an apostrophe in front, so spreadsheet
          programs do not run it as a formula (xlsx files always store
          text as text)
+        overwrite: if False, stop with an error rather than replace
+         any file which exists already (extra files for 2D datasets
+         which replace existing files are listed in the console)
 
         1D datasets are written as columns of one table, padded with
         blanks where lengths differ. Each 2D dataset is written as a
@@ -857,7 +860,7 @@ class CommandInterface(qt.QObject):
         files = dataexport.exportDatasets(
             self.document, filename, datasetnames=datasets, format=format,
             errorstyle=errorstyle, encoding=encoding,
-            protectformulas=protectformulas)
+            protectformulas=protectformulas, overwrite=overwrite)
         if self.verbose:
             print("Exported datasets to %s" % ', '.join(files))
         return files

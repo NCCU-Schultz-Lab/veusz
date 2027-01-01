@@ -314,10 +314,14 @@ class OperationWidgetMove(Operation):
         newparentpath and with index newindex."""
         self.oldchildpath = oldchildpath
         self.newparentpath = newparentpath
+        # index asked for; self.newindex is where the widget went
+        # (do() must not change the request, or a redo goes wrong)
+        self.reqindex = newindex
         self.newindex = newindex
 
     def do(self, document):
         """Move widget."""
+        self.newindex = self.reqindex
 
         child = document.resolveWidgetPath(None, self.oldchildpath)
         oldparent = child.parent
@@ -1165,24 +1169,34 @@ class OperationLoadStyleSheet(OperationMultiple):
 
     descr = _('load stylesheet')
 
-    def __init__(self, filename):
-        """Load stylesheet with filename."""
+    def __init__(self, filename, callbackunsafe=None):
+        """Load stylesheet with filename.
+
+        The file is checked for unsafe code in the same way as a
+        document: if it has some and the document is not trusted,
+        callbackunsafe() is called to ask whether to go on (no
+        callback means no), otherwise loader.LoadError is raised.
+        """
         OperationMultiple.__init__(self, [], descr=None)
         self.filename = os.path.abspath(filename)
+        self.callbackunsafe = callbackunsafe
 
     def do(self, document):
         """Do the import."""
 
-        from . import commandinterpreter
+        from . import loader
+
+        with io.open(self.filename, 'r', encoding='utf8') as f:
+            script = f.read()
 
         # get document to keep track of changes for undo/redo
         document.batchHistory(self)
 
-        # fire up interpreter to read file
-        interpreter = commandinterpreter.CommandInterpreter(document)
+        # run the file with the same checks as opening a document
         try:
-            interpreter.runFile( io.open(
-                self.filename, 'r', encoding='utf8') )
+            loader.executeScript(
+                document, self.filename, script,
+                callbackunsafe=self.callbackunsafe)
         except:
             document.batchHistory(None)
             raise
@@ -1326,12 +1340,15 @@ class OperationDatasetHistogram(Operation):
     def undo(self, document):
         """Undo creation of datasets."""
 
-        if self.oldposnsds is not None:
-            if self.outposns != '':
+        # a name of '' means that dataset was not asked for
+        if self.outposns != '':
+            if self.oldposnsds is not None:
                 document.setData(self.outposns, self.oldposnsds)
-        else:
-            document.deleteData(self.outposns)
+            else:
+                document.deleteData(self.outposns)
 
+        if self.outvalues == '':
+            return
         if self.oldvaluesds is not None:
             if self.outvalues != '':
                 document.setData(self.outvalues, self.oldvaluesds)

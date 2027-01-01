@@ -321,10 +321,13 @@ def measurePeaks(x, y, peakx, areamode=AREA_WIDTH, nfwhm=1.5,
 
     Returns a dict of arrays, one item per peak, in order of position:
     position, height, fwhm, area, left, right (the integration
-    limits), halfleft and halfright (the half-maximum points).
+    limits), halfleft and halfright (the half-maximum points), and
+    widthcut: 1 where the curve does not fall to half height before
+    the valley shared with a neighbour (or the end of the data) on
+    at least one side, so the FWHM is too small, otherwise 0.
     """
     keys = ('position', 'height', 'fwhm', 'area', 'left', 'right',
-            'halfleft', 'halfright')
+            'halfleft', 'halfright', 'widthcut')
     n = len(x)
     peakx = N.asarray(peakx, dtype=N.float64)
     peakx = peakx[N.isfinite(peakx)]
@@ -355,14 +358,21 @@ def measurePeaks(x, y, peakx, areamode=AREA_WIDTH, nfwhm=1.5,
         half = 0.5*height
 
         # walk down each side to the half-height point
+        cut = False
         j = top
         while j > lb and y[j] > half:
             j -= 1
-        hleft = _crossing(x, y, j, j+1, half) if y[j] <= half else x[lb]
+        if y[j] <= half:
+            hleft = _crossing(x, y, j, j+1, half)
+        else:
+            hleft, cut = x[lb], True
         j = top
         while j < rb and y[j] > half:
             j += 1
-        hright = _crossing(x, y, j-1, j, half) if y[j] <= half else x[rb]
+        if y[j] <= half:
+            hright = _crossing(x, y, j-1, j, half)
+        else:
+            hright, cut = x[rb], True
         fwhm = hright - hleft
 
         if areamode == AREA_HALFMAX:
@@ -383,7 +393,8 @@ def measurePeaks(x, y, peakx, areamode=AREA_WIDTH, nfwhm=1.5,
             area = N.nan
 
         for k, v in zip(keys, (
-                pos, height, fwhm, area, left, right, hleft, hright)):
+                pos, height, fwhm, area, left, right, hleft, hright,
+                float(cut))):
             out[k].append(v)
 
     return {k: N.array(v, dtype=N.float64) for k, v in out.items()}
@@ -393,11 +404,20 @@ def formatTable(peaks, fmt='%.5g'):
     peak."""
     rows = ['%s  %s  %s  %s  %s' % (
         _('Peak'), _('Position'), _('Height'), _('FWHM'), _('Area'))]
+    cuts = peaks.get('widthcut')
+    anycut = False
     for i in range(len(peaks['position'])):
-        rows.append('  '.join(
-            [str(i+1)] +
-            [fmt % peaks[k][i]
-             for k in ('position', 'height', 'fwhm', 'area')]))
+        cells = [fmt % peaks[k][i]
+                 for k in ('position', 'height', 'fwhm', 'area')]
+        if cuts is not None and cuts[i]:
+            # width stopped at a neighbouring peak or the data end
+            cells[2] += '*'
+            anycut = True
+        rows.append('  '.join([str(i+1)] + cells))
+    if anycut:
+        rows.append(_(
+            '* The curve does not fall to half height before the next '
+            'peak or the end of the data, so this width is too small.'))
     return rows
 
 ##############################################################################

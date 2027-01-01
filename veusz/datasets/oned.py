@@ -225,6 +225,17 @@ class Dataset(Dataset1DBase):
         '''Save data to file.
         '''
 
+        if len(self.data) == 0:
+            # an import of no values would make no dataset at all
+            args = [repr(name), '[]']
+            for part, arg in (
+                    ('serr', 'symerr'), ('perr', 'poserr'),
+                    ('nerr', 'negerr')):
+                if getattr(self, part) is not None:
+                    args.append('%s=[]' % arg)
+            fileobj.write('SetData(%s)\n' % ', '.join(args))
+            return
+
         # build up descriptor
         descriptor = datasetNameToDescriptorName(name) + '(numeric)'
         if self.serr is not None:

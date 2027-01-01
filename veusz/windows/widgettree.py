@@ -404,7 +404,12 @@ class WidgetTreeModel(qt.QAbstractItemModel):
             startrow = len(parent.children)
 
         op = document.OperationWidgetPaste(parent, data, index=startrow)
-        self.document.applyOperation(op)
+        try:
+            self.document.applyOperation(op)
+        except RuntimeError as e:
+            # for example, refused as potentially unsafe
+            qt.QMessageBox.warning(None, _("Error - Veusz"), str(e))
+            return False
         return True
 
 class WidgetTreeView(qt.QTreeView):

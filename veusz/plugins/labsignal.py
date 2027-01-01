@@ -143,6 +143,10 @@ def derivative(y, x=None, order=1):
             out = N.gradient(out) if x is None else N.gradient(out, x)
         return out
 
+    if x is None:
+        # use the point number as x, so that a skipped (non-finite)
+        # point still counts as a step
+        x = N.arange(len(N.asarray(y)), dtype=N.float64)
     return _onFinite(grad, y, x)
 
 def cumulativeIntegral(y, x=None):
@@ -157,6 +161,10 @@ def cumulativeIntegral(y, x=None):
             out[1:] = N.cumsum(0.5 * (y[1:] + y[:-1]) * dx)
         return out
 
+    if x is None:
+        # use the point number as x, so that a skipped (non-finite)
+        # point still counts as a step
+        x = N.arange(len(N.asarray(y)), dtype=N.float64)
     return _onFinite(cumtrapz, y, x)
 
 def trapezoidArea(y, x=None):
@@ -420,6 +428,16 @@ class _SignalPlugin(DatasetPlugin):
     outputs = ('ds_out',)
     # optional packages always needed
     needs = ()
+
+    # error bars are not carried through these (mostly nonlinear or
+    # correlating) operations: say so in the description
+    errornote = _('Error bars of the input are not carried to the output.')
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        full = cls.__dict__.get('description_full')
+        if full and cls.errornote not in full:
+            cls.description_full = full + '\n' + cls.errornote
 
     def getDatasets(self, fields):
         self.dsout = _outputs(fields, self.outputs)

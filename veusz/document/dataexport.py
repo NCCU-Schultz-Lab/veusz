@@ -238,10 +238,15 @@ def _sheetTitle(name, used):
     used.add(title.lower())
     return title
 
+# characters which cannot be stored in an xlsx file
+_xlsx_illegal_re = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f]')
+
 def _xlsxCell(c):
     if isinstance(c, float) and not math.isfinite(c):
         # no way to store these as numbers: leave nan blank
         return None if math.isnan(c) else _numToText(c)
+    if isinstance(c, str):
+        c = _xlsx_illegal_re.sub('', c)
     return c
 
 def _writeXLSX(filename, tables):
@@ -298,7 +303,7 @@ def outputFilenames(doc, filename, datasetnames, format):
 
 def exportDatasets(doc, filename, datasetnames=None, format=None,
                    errorstyle='names', encoding='utf-8',
-                   protectformulas=False):
+                   protectformulas=False, overwrite=True):
     """Write datasets from the document to a data file.
 
     doc: document
@@ -316,6 +321,8 @@ def exportDatasets(doc, filename, datasetnames=None, format=None,
       text starting with =, +, - or @, so spreadsheet programs do not
       run it as a formula (text in xlsx files is always stored as
       text)
+    overwrite: if False, raise DataExportError rather than replace
+      any file which exists already
 
     Returns the list of filenames written.
     """
@@ -367,17 +374,32 @@ def exportDatasets(doc, filename, datasetnames=None, format=None,
         raise DataExportError(
             _("Could not read data to export: %s") % e)
 
+    outfiles = outputFilenames(doc, filename, datasetnames, format)
+    existing = [f for f in outfiles if os.path.exists(f)]
+    if existing and not overwrite:
+        raise DataExportError(
+            _("Not overwriting existing files: %s") % ', '.join(existing))
+    # the extra files for 2D datasets are not named by the caller, so
+    # say when they replace files
+    extra = [f for f in existing if f != filename]
+    if extra:
+        doc.log(_("Data export replaced existing files: %s") %
+                ', '.join(extra))
+
     try:
         if format == 'xlsx':
             _writeXLSX(filename, tables)
             return [filename]
 
         delimiter = ',' if format == 'csv' else '\t'
-        outfiles = outputFilenames(doc, filename, datasetnames, format)
         for out, (title, rows) in zip(outfiles, tables):
             _writeText(out, rows, delimiter, encoding,
                        protect=protectformulas)
         return outfiles
     except (EnvironmentError, UnicodeError, LookupError) as e:
+        raise DataExportError(
+            _("Could not write '%s': %s") % (filename, e))
+    except Exception as e:
+        # errors from the xlsx library, for example
         raise DataExportError(
             _("Could not write '%s': %s") % (filename, e))

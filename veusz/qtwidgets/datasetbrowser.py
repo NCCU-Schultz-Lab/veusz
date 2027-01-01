@@ -510,7 +510,13 @@ class DatasetsNavigatorTree(qt.QTreeView):
             """Paste dataset(s)."""
             if document.isClipboardDataMime():
                 mime = qt.QApplication.clipboard().mimeData()
-                self.doc.applyOperation(document.OperationDataPaste(mime))
+                try:
+                    self.doc.applyOperation(
+                        document.OperationDataPaste(mime))
+                except RuntimeError as e:
+                    # for example, refused as potentially unsafe
+                    qt.QMessageBox.warning(
+                        self, _("Error - Veusz"), str(e))
 
         # if there is data to paste, add menu item
         if document.isClipboardDataMime():

@@ -247,8 +247,14 @@ class CustomDialog(VeuszDialog):
 
     def loadFile(self, filename):
         """Load the given file."""
-        self.document.applyOperation(
-            document.OperationLoadCustom(filename) )
+        from .unsafeprompt import loadFileChecked
+        try:
+            loadFileChecked(self, self.document, filename, custom=True)
+        except (EnvironmentError, RuntimeError) as e:
+            qt.QMessageBox.warning(
+                self, _("Error - Veusz"),
+                _("Unable to load custom definitions '%s'\n\n%s") % (
+                    filename, getattr(e, 'strerror', None) or str(e)))
 
     def getTabViewAndModel(self):
         """Get view and model for currently selected tab."""
