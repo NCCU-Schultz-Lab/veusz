@@ -263,7 +263,10 @@ class MainWindow(qt.QMainWindow):
 
     def dragEnterEvent(self, event):
         """Check whether event is valid to be dropped."""
-        if event.mimeData().hasUrls() and self._getVeuszDropFiles(event):
+        from ..dialogs import labimportfiles
+        if event.mimeData().hasUrls() and (
+                self._getVeuszDropFiles(event) or
+                labimportfiles.droppedFiles(event.mimeData())[1]):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
@@ -277,6 +280,29 @@ class MainWindow(qt.QMainWindow):
                     self.CreateWindow(files[0])
                 for filename in files[1:]:
                     self.CreateWindow(filename)
+
+            # other files are data: open the import dialog with them
+            from ..dialogs import labimportfiles
+            data = labimportfiles.droppedFiles(event.mimeData())[1]
+            if data:
+                self.importDroppedFiles(data)
+
+    def importDroppedFiles(self, files):
+        """Open the import dialog (or bring forward the open one) with
+        files chosen. Returns the dialog."""
+        from ..dialogs import importdialog
+        dialog = None
+        for d in self.dialogs:
+            if isinstance(d, importdialog.ImportDialog):
+                dialog = d
+                break
+        if dialog is None:
+            dialog = self.slotDataImport()
+        else:
+            dialog.raise_()
+            dialog.activateWindow()
+        dialog.setImportFiles(files)
+        return dialog
 
     def _getVeuszDropFiles(self, event):
         """Return a list of veusz files from a drag/drop event containing a

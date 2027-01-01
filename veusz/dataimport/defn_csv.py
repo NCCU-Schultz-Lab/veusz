@@ -87,6 +87,9 @@ class OperationDataImportCSV(base.OperationDataImportBase):
         # set the data in the output structure
         csvr.setData(self.outdatasets, linkedfile=LF)
         self.outwarnings += csvr.warnings
+        self.outinvalids.update(
+            (n, c) for n, c in csvr.invalids.items()
+            if n in self.outdatasets)
 
 class LinkedFileCSV(base.LinkedFileBase):
     """A CSV file linked to datasets."""

@@ -211,7 +211,8 @@ class ImportTabCSV(importdialog.ImportTab):
             return
 
         # update output, showing what datasets were imported
-        lines = self.dialog.retnDatasetInfo(op.outnames, linked, filename)
+        lines = self.dialog.retnDatasetInfo(
+            op.outnames, linked, filename, op=op)
 
         t = self.previewtablecsv
         t.verticalHeader().hide()
