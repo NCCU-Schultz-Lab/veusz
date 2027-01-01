@@ -348,7 +348,7 @@ def openEncoding(filename, encoding, mode='r'):
         text = qt.QApplication.clipboard().text()
         return io.StringIO(text)
     else:
-        return io.open(filename, mode, encoding=encoding, errors='ignore')
+        return io.open(filename, mode, encoding=encoding, errors='replace')
 
 # The following two classes are adapted from the Python documentation
 # they are modified to turn off encoding errors
@@ -360,7 +360,7 @@ class _UTF8Recoder:
     Needed for python2
     """
     def __init__(self, f, encoding):
-        self.reader = codecs.getreader(encoding)(f, errors='ignore')
+        self.reader = codecs.getreader(encoding)(f, errors='replace')
     def __iter__(self):
         return self
     def next(self):

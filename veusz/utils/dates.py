@@ -33,6 +33,8 @@ date_re = re.compile( r'''
 [ ,A-Za-z]?
 # match time HH:MM:SS
 ([0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2}(\.[0-9]+)?)?
+# optional time zone: Z or an offset such as +02:00, -0500
+(?:(?<=[0-9])\s?(Z|[+-][0-9]{2}(?::?[0-9]{2})?))?
 $
 ''', re.VERBOSE )
 
@@ -68,17 +70,32 @@ def _isoDataStringToDate(datestr):
                 if len(p) != 3:
                     raise ValueError("Invalid time '%s'" % timegrp)
                 secfrac, sec = math.modf(float(p[2]))
-                timeval = [ int(p[0]), int(p[1]), int(sec), int(secfrac*1e6) ]
+                timeval = [ int(p[0]), int(p[1]), int(sec), 0 ]
+                # round, not truncate, the microseconds
+                usec = int(round(secfrac*1e6))
             else:
                 timeval = [0, 0, 0, 0]
+                usec = 0
 
             # either worked so return a datetime object
             if dategrp or timegrp:
                 val = datetime.datetime( *(dateval+timeval) )
+                val += datetime.timedelta(microseconds=usec)
+
+                # a time with a time zone is converted to UTC
+                tzgrp = match.group(4) if timegrp else None
+                if tzgrp and tzgrp != 'Z':
+                    sign = -1 if tzgrp[0] == '-' else 1
+                    digits = tzgrp[1:].replace(':', '')
+                    hours = int(digits[:2])
+                    mins = int(digits[2:4]) if len(digits) > 2 else 0
+                    if hours > 23 or mins > 59:
+                        raise ValueError("Invalid time zone '%s'" % tzgrp)
+                    val -= sign*datetime.timedelta(hours=hours, minutes=mins)
 
         except ValueError:
             # conversion failed, return nothing
-            pass
+            val = None
 
     return val
 

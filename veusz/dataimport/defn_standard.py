@@ -111,6 +111,12 @@ class OperationDataImport(base.OperationDataImportBase):
             self.outdatasets,
             linkedfile=LF, prefix=p.prefix, suffix=p.suffix)
         self.outinvalids = self.simpleread.getInvalidConversions()
+        if self.simpleread.paddedrows:
+            self.outwarnings.append(_(
+                "Import of %s: %i rows had fewer values than the "
+                "descriptor has columns; the missing values were set to "
+                "nan") % (p.filename or _('text'),
+                          self.simpleread.paddedrows))
 
 def ImportFile(comm, filename, descriptor, useblocks=False, linked=False,
                prefix='', suffix='', ignoretext=False, encoding='utf_8',

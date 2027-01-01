@@ -132,11 +132,20 @@ class OperationDataImportHDF5(base.OperationDataImportBase):
         for a in dsattrs:
             if a[:4] == "vsz_":
                 options[a] = auto_deref_attr(a, dsattrs, dataset)
-            elif a in ('_FillValue', 'missing_data'):
-                # NetCDF support
+            elif a in ('_FillValue', 'missing_data', 'missing_value'):
+                # NetCDF support. The attribute is usually stored as a
+                # one-element array, which float() does not accept
+                # under newer numpy.
                 try:
-                    options['__MissingData__'] = float(dsattrs[a])
-                except (TypeError, ValueError):
+                    options['__MissingData__'] = float(
+                        N.ravel(dsattrs[a])[0])
+                except (TypeError, ValueError, IndexError):
+                    pass
+            elif a in ('scale_factor', 'add_offset'):
+                # NetCDF packed data
+                try:
+                    options['__%s__' % a] = float(N.ravel(dsattrs[a])[0])
+                except (TypeError, ValueError, IndexError):
                     pass
 
         # find name for dataset
@@ -172,10 +181,35 @@ class OperationDataImportHDF5(base.OperationDataImportBase):
             objdata = fits_hdf5_helpers.convertDatasetToObject(
                 dataset, aslice, fill_value=fill_value)
 
+            if isinstance(objdata, N.ndarray):
+                # NetCDF packed data: unpack after removing fill values
+                scale = options.get('__scale_factor__')
+                offset = options.get('__add_offset__')
+                if scale is not None:
+                    objdata = objdata * scale
+                if offset is not None:
+                    objdata = objdata + offset
+
+                # integers beyond 2**53 cannot be stored exactly
+                try:
+                    kind = dataset.dtype.kind
+                    if kind in 'iu' and dataset.dtype.itemsize >= 8:
+                        raw = N.asarray(
+                            dataset[()] if aslice is None else
+                            fits_hdf5_helpers.applySlices(dataset, aslice))
+                        if raw.size and N.abs(raw).max() > 2**53:
+                            self.outwarnings.append(_(
+                                "HDF5 import: %s has integers too large "
+                                "to be stored exactly; they were "
+                                "rounded") % dsname)
+                except (TypeError, ValueError):
+                    pass
+
             dsread[name] = _DataRead(dsname, objdata, options)
 
-        except fits_hdf5_helpers.ConvertError:
-            pass
+        except fits_hdf5_helpers.ConvertError as e:
+            self.outwarnings.append(
+                _("HDF5 import: %s was skipped (%s)") % (dsname, str(e)))
 
     def walkFile(self, item, dsread, names=None):
         """Walk an hdf file, adding datasets to dsread.
@@ -188,6 +222,9 @@ class OperationDataImportHDF5(base.OperationDataImportBase):
                 dtype = item.dtype
             except TypeError:
                 # not supported by h5py
+                self.outwarnings.append(
+                    _("HDF5 import: %s was skipped (data type not "
+                      "supported)") % item.name)
                 return
 
             if dtype.kind == 'V':

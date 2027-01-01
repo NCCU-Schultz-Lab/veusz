@@ -326,16 +326,33 @@ class Dataset2DXYFunc(Dataset2DBase):
         self.ystep = ystep
         self.expr = expr
 
-        self.xrange = (
-            self.xstep[0] - self.xstep[2]*0.5,
-            self.xstep[1] + self.xstep[2]*0.5)
-        self.yrange = (
-            self.ystep[0] - self.ystep[2]*0.5,
-            self.ystep[1] + self.ystep[2]*0.5)
+        # the samples and the range are worked out from the same
+        # number of steps, so that the pixels are centred on the
+        # sample coordinates
+        self._xsamples = self._stepSamples(self.xstep)
+        self._ysamples = self._stepSamples(self.ystep)
+        self.xrange = self._stepRange(self.xstep, self._xsamples)
+        self.yrange = self._stepRange(self.ystep, self._ysamples)
         self.xedge = self.yedge = self.xcent = self.ycent = None
 
         self.cacheddata = None
         self.lastchangeset = -1
+
+    @staticmethod
+    def _stepSamples(step):
+        """Coordinates of the samples for (start, stop, step)."""
+        start, stop, delta = [float(v) for v in step]
+        if delta == 0 or not N.isfinite((stop-start)/delta):
+            num = 1
+        else:
+            num = max(int(round((stop-start)/delta)) + 1, 1)
+        return start + N.arange(num)*delta
+
+    @staticmethod
+    def _stepRange(step, samples):
+        """Outer edges of the pixels centred on samples."""
+        half = abs(float(step[2]))*0.5
+        return (samples.min()-half, samples.max()+half)
 
     @property
     def data(self):
@@ -352,12 +369,19 @@ class Dataset2DXYFunc(Dataset2DBase):
         if self.document.changeset == self.lastchangeset:
             return self.cacheddata
 
+        # compile with the same check of unsafe code as other
+        # expressions in the document
+        comp = self.document.evaluate.compileCheckedExpression(self.expr)
+        if comp is None:
+            # the reason has been logged already
+            self.cacheddata = N.array([[]])
+            self.lastchangeset = self.document.changeset
+            return self.cacheddata
+
         env = self.document.evaluate.context.copy()
 
-        xarange = N.arange(
-            self.xstep[0], self.xstep[1]+self.xstep[2], self.xstep[2])
-        yarange = N.arange(
-            self.ystep[0], self.ystep[1]+self.ystep[2], self.ystep[2])
+        xarange = self._xsamples
+        yarange = self._ysamples
         ystep, xstep = N.indices( (len(yarange), len(xarange)) )
         xstep = xarange[xstep]
         ystep = yarange[ystep]
@@ -365,7 +389,7 @@ class Dataset2DXYFunc(Dataset2DBase):
         env['x'] = xstep
         env['y'] = ystep
         try:
-            data = eval(self.expr, env)
+            data = eval(comp, env)
         except Exception as e:
             raise DatasetExpressionException(_(
                 "Error evaluating expression: %s\n"

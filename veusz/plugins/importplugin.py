@@ -401,7 +401,7 @@ class QdpFile:
                 continue
 
             v0 = p[0]
-            if v0[0] in '0123456789-.':
+            if v0[0] in '0123456789-+.':
                 self.handleNum(p)
             elif v0 == 'no':
                 self.handleNO(p, lastp)
@@ -461,13 +461,17 @@ def cnvtImportNumpyArray(name, val, errorsin2d=True):
 
     # handle datetime datatype
     if N.issubdtype(val.dtype, N.datetime64):
-        val = N.array(val - utils.offsetdate_np, dtype='timedelta64[s]')
-        val = val.astype(N.float64)
+        # seconds as floating point, keeping fractions of a second
+        val = (val - utils.offsetdate_np) / N.timedelta64(1, 's')
+        val = N.asarray(val, dtype=N.float64)
         return datasetplugin.DatasetDateTime(name, val)
 
     # text dataset
-    if ( N.issubdtype(val.dtype, N.dtype('S')) or
-         N.issubdtype(val.dtype, N.dtype('U')) ):
+    if N.issubdtype(val.dtype, N.dtype('S')):
+        # bytes: decode, rather than showing "b'abc'"
+        return datasetplugin.DatasetText(
+            name, [v.decode('utf-8', errors='replace') for v in val])
+    if N.issubdtype(val.dtype, N.dtype('U')):
         # need to convert each item to proper unicode string
         return datasetplugin.DatasetText(name, [str(v) for v in val])
 
@@ -706,7 +710,7 @@ class ImportPluginBinary(ImportPlugin):
         except EnvironmentError as e:
             raise ImportPluginException(
                 _("Error while reading file '%s'\n\n%s") %
-                (params.filename, e.strerror(e)))
+                (params.filename, e.strerror))
 
         except ValueError as e:
             raise ImportPluginException(
@@ -774,8 +778,14 @@ class ImportPluginGnuplot2D(ImportPlugin):
         data_for_sorting = data.reshape((S[0]*S[1],S[2]))
         ind = N.lexsort( [data_for_sorting[:,0], data_for_sorting[:,1]] )
         data_veusz = data_for_sorting[ind].reshape(S)[:,:,2]
-        rangex = (data[:,:,0].min(),data[:,:,0].max())
-        rangey = (data[:,:,1].min(),data[:,:,1].max())
+        # The smallest and largest coordinates are the centres of
+        # the outer pixels, so the range extends half a step beyond
+        def pixrange(vals, num):
+            vmin, vmax = vals.min(), vals.max()
+            half = 0.5*(vmax-vmin)/(num-1) if num > 1 else 0.5
+            return (vmin-half, vmax+half)
+        rangex = pixrange(data[:,:,0], S[1])
+        rangey = pixrange(data[:,:,1], S[0])
 
         return [
             datasetplugin.Dataset2D(
@@ -783,11 +793,12 @@ class ImportPluginGnuplot2D(ImportPlugin):
                 data=data_veusz, rangex=rangex, rangey=rangey)
         ]
 
+# ImportPluginExample is an example for plugin writers. It is not
+# registered, because it adds test constants to the document.
 importpluginregistry += [
     ImportPluginNpy,
     ImportPluginNpz,
     ImportPluginQdp,
     ImportPluginBinary,
-    ImportPluginExample,
     ImportPluginGnuplot2D,
 ]
