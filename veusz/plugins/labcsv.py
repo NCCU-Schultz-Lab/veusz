@@ -357,6 +357,14 @@ def findTable(rows, decimal, nroles=3):
         else:
             break
 
+    # extend the data upwards over a row with an odd cell (such as a
+    # stray word among the numbers) when data rows lie directly above
+    # it; otherwise the rows above it would be taken as header rows
+    while s >= 2 and loose(s-1) and strict(s-2):
+        s -= 1
+        while s > 0 and strict(s-1):
+            s -= 1
+
     # header rows: directly above the data, no blank line between,
     # not wider than the table, at most one per role
     h = s
@@ -447,6 +455,27 @@ class Column:
 def columnValues(rows, col):
     return [r[col] if col < len(r) else '' for r in rows]
 
+def dateParser(dateformat=''):
+    """Return a function converting a cell to a Veusz date value (NaN
+    if it is not a date). dateformat is empty for ISO dates, or a
+    Veusz date format such as DD/MM/YYYY|hh:mm:ss (see the CSV
+    import tab)."""
+    dateformat = (dateformat or '').strip()
+    if not dateformat:
+        return utils.dateStringToDate
+    import re
+    try:
+        rexp = re.compile(utils.dateStrToRegularExpression(dateformat))
+    except re.error:
+        raise ValueError('Invalid date format "%s"' % dateformat)
+
+    def parse(cell):
+        try:
+            return utils.dateREMatchToDate(rexp.match(cell))
+        except ValueError:
+            return N.nan
+    return parse
+
 def typeColumn(cells, decimal, dates=True, text=True):
     """Work out the type of a column and convert its cells.
 
@@ -457,13 +486,21 @@ def typeColumn(cells, decimal, dates=True, text=True):
         cells, decimal, dates=dates, text=text)
     return kind, vals
 
-def typeColumnCount(cells, decimal, dates=True, text=True):
+def typeColumnCount(cells, decimal, dates=True, text=True, dateformat=''):
     """As typeColumn, but returns (kind, values, nbad), where nbad is
     the number of cells of a numeric column which are not numbers or
-    missing values (and so are read as NaN)."""
+    missing values (and so are read as NaN). With a dateformat (see
+    dateParser), columns whose cells all match it are dates."""
     present = [c for c in cells if not isMissing(c)]
     if not present:
         return 'empty', N.full(len(cells), N.nan), 0
+
+    if dates and dateformat:
+        parse = dateParser(dateformat)
+        vals = [N.nan if isMissing(c) else parse(c) for c in cells]
+        if all(math.isfinite(v) for c, v in zip(cells, vals)
+               if not isMissing(c)):
+            return 'date', N.array(vals, dtype=float), 0
 
     nums = [parseNumber(c, decimal) for c in cells]
     nnum = sum(1 for c, v in zip(cells, nums)
@@ -492,7 +529,7 @@ def parseSuffixes(text):
     return [x.strip() for x in text.split(',') if x.strip()]
 
 def buildColumns(tab, roles, unitsinname=True, commentsinname=False,
-                 dates=True, text=True, errorsuffixes=()):
+                 dates=True, text=True, errorsuffixes=(), dateformat=''):
     """Turn the table into a list of Column objects (errors attached)."""
 
     roles = list(roles)
@@ -512,7 +549,8 @@ def buildColumns(tab, roles, unitsinname=True, commentsinname=False,
         col = Column(i, names[i], parts[i]['name'])
         cells = columnValues(tab.datarows, i)
         col.kind, col.data, col.nbad = typeColumnCount(
-            cells, tab.decimal, dates=dates, text=text)
+            cells, tab.decimal, dates=dates, text=text,
+            dateformat=dateformat)
         if col.kind == 'empty' and not parts[i]['name']:
             # trailing delimiter or a blank spacer column
             continue
@@ -692,6 +730,10 @@ class ImportPluginLabCSV(ImportPlugin):
             field.FieldBool(
                 'detect_dates', descr=_('Read date columns as dates'),
                 default=True),
+            field.FieldText(
+                'date_format',
+                descr=_('Date format (blank for ISO, e.g. DD/MM/YYYY|hh:mm)'),
+                default=''),
             field.FieldBool(
                 'import_text', descr=_('Import text columns'),
                 default=True),
@@ -723,13 +765,17 @@ class ImportPluginLabCSV(ImportPlugin):
         except (LookupError, UnicodeError) as e:
             raise ImportPluginException(
                 _('Could not read the file with this encoding: %s') % e)
-        cols = buildColumns(
-            tab, roles,
-            unitsinname=f.get('units_in_name', True),
-            commentsinname=f.get('comments_in_name', False),
-            dates=f.get('detect_dates', True),
-            text=f.get('import_text', True),
-            errorsuffixes=parseSuffixes(f.get('error_suffixes', '')))
+        try:
+            cols = buildColumns(
+                tab, roles,
+                unitsinname=f.get('units_in_name', True),
+                commentsinname=f.get('comments_in_name', False),
+                dates=f.get('detect_dates', True),
+                text=f.get('import_text', True),
+                errorsuffixes=parseSuffixes(f.get('error_suffixes', '')),
+                dateformat=f.get('date_format', ''))
+        except ValueError as e:
+            raise ImportPluginException(str(e))
         return tab, roles, cols
 
     def getPreview(self, params):
@@ -778,6 +824,14 @@ class ImportPluginLabCSV(ImportPlugin):
         tab, roles, cols = self._read(params)
         if not cols:
             raise ImportPluginException(_('No columns found in the file'))
+        # cells which were not numbers, counted against the dataset
+        # they end up in (an error column counts for its data column)
+        self.importinvalids = {}
+        for c in cols:
+            if c.nbad:
+                name = c.name if c.errorfor is None else c.errorfor.name
+                self.importinvalids[name] = (
+                    self.importinvalids.get(name, 0) + c.nbad)
         return columnsToDatasets(cols)
 
 importpluginregistry.append(ImportPluginLabCSV)
