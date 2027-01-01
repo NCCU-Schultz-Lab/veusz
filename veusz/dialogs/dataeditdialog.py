@@ -591,14 +591,40 @@ class DataEditDialog(VeuszDialog):
         self.deligate = ViewDelegate()
         self.datatableview.setItemDelegate(self.deligate)
 
-        # actions for data table
-        for text, slot in (
-            (_('Copy'), self.slotCopy),
-            (_('Delete row'), self.slotDeleteRow),
-            (_('Insert row'), self.slotInsertRow),
+        # actions for data table (keys act only while the table has
+        # the keyboard focus, not while a cell is being edited)
+        self.tableactions = {}
+        for name, text, slot, key in (
+            ('copy', _('Copy'), self.slotCopy,
+             qt.QKeySequence.StandardKey.Copy),
+            ('paste', _('Paste'), self.slotPaste,
+             qt.QKeySequence.StandardKey.Paste),
+            ('clear', _('Clear cells'), self.slotClearCells,
+             qt.QKeySequence.StandardKey.Delete),
+            (None, None, None, None),
+            ('deleterow', _('Delete rows'), self.slotDeleteRow, None),
+            ('insertrow', _('Insert rows'), self.slotInsertRow, None),
+            (None, None, None, None),
+            ('sortup', _('Sort rows by this column (ascending)'),
+             lambda: self.slotSortRows(False), None),
+            ('sortdown', _('Sort rows by this column (descending)'),
+             lambda: self.slotSortRows(True), None),
+            ('fill', _('Fill selection…'), self.slotFill, None),
+            ('gotorow', _('Go to row…'), self.slotGoToRow, 'Ctrl+G'),
+            ('formula', _('New column from formula…'), self.slotFormula,
+             None),
         ):
-            act = qt.QAction(text, self)
-            act.triggered.connect(slot)
+            act = qt.QAction(self)
+            if name is None:
+                act.setSeparator(True)
+            else:
+                act.setText(text)
+                act.triggered.connect(slot)
+                if key is not None:
+                    act.setShortcut(qt.QKeySequence(key))
+                    act.setShortcutContext(
+                        qt.Qt.ShortcutContext.WidgetShortcut)
+                self.tableactions[name] = act
             self.datatableview.addAction(act)
         self.datatableview.setContextMenuPolicy( qt.Qt.ContextMenuPolicy.ActionsContextMenu )
 
@@ -666,6 +692,12 @@ class DataEditDialog(VeuszDialog):
         # disable context menu if no menu
         for a in self.datatableview.actions():
             a.setEnabled(model is not None)
+        # column tools only for 1D datasets
+        oned = isinstance(
+            model, (DatasetTableModel1D, DatasetTableModelMulti))
+        for name in ('paste', 'clear', 'sortup', 'sortdown', 'fill',
+                     'formula', 'deleterow', 'insertrow'):
+            self.tableactions[name].setEnabled(oned)
 
         self.datatableview.setModel(model)
         self.setUnlinkState()
@@ -703,10 +735,8 @@ class DataEditDialog(VeuszDialog):
     def slotDatasetDelete(self):
         """Delete selected dataset."""
         dsnames = self.dsbrowser.navtree.getSelectedDatasets()
-        self.document.applyOperation(
-            document.OperationMultiple(
-                [document.OperationDatasetDelete(n) for n in dsnames],
-                descr=_('delete datasets')))
+        # warns first if a widget or dataset uses them
+        self.dsbrowser.navtree.deleteDatasets(dsnames)
 
     def slotDatasetUnlink(self):
         """Allow user to remove link to file or other datasets."""
@@ -788,15 +818,285 @@ class DataEditDialog(VeuszDialog):
         # put text on clipboard
         qt.QApplication.clipboard().setText(lines)
 
+    # helpers for the 1D table models
+
+    def _columnTargets(self):
+        """(dataset name, column name) of each column shown, or None if
+        the table does not show 1D datasets."""
+        model = self.datatableview.model()
+        if isinstance(model, DatasetTableModel1D):
+            ds = self.document.data.get(model.dsname)
+            if ds is None:
+                return None
+            return [(model.dsname, c) for c in ds.columns]
+        elif isinstance(model, DatasetTableModelMulti):
+            if model.changeset != self.document.changeset:
+                model.updateCounts()
+            return [(n, c) for n, c, i, j in model.colattrs]
+        return None
+
+    def _message(self, text):
+        qt.QMessageBox.warning(self, _('Data editor - Veusz'), text)
+
+    def _selectedCells(self):
+        """Selected (row, column) pairs which hold data."""
+        targets = self._columnTargets() or []
+        cells = []
+        for idx in self.datatableview.selectionModel().selectedIndexes():
+            row, col = idx.row(), idx.column()
+            if col >= len(targets):
+                continue
+            ds = self.document.data.get(targets[col][0])
+            if ds is None or row >= len(ds.data):
+                continue
+            if getattr(ds, targets[col][1]) is None:
+                continue
+            cells.append((row, col))
+        return sorted(set(cells))
+
+    def _selectedRows(self):
+        """Selected rows, or the current row if none."""
+        rows = {i.row() for i in
+                self.datatableview.selectionModel().selectedIndexes()}
+        if not rows:
+            cur = self.datatableview.currentIndex()
+            if cur.isValid():
+                rows = {cur.row()}
+        return sorted(rows)
+
+    def slotPaste(self):
+        """Paste a table of text from the clipboard at the current
+        cell."""
+        text = qt.QApplication.clipboard().text()
+        self.pasteText(text, ask=True)
+
+    def pasteText(self, text, ask=True, createnew=None):
+        """Paste text at the current cell. If the paste is wider than
+        the columns shown, ask (or use createnew) whether to make new
+        datasets for the extra columns. Returns True if pasted."""
+
+        from ..document import labdatapaste
+
+        targets = self._columnTargets()
+        if targets is None:
+            self._message(_('Pasting works with one-dimensional datasets'))
+            return False
+        cur = self.datatableview.currentIndex()
+        row = max(cur.row(), 0) if cur.isValid() else 0
+        col = max(cur.column(), 0) if cur.isValid() else 0
+
+        try:
+            plan = labdatapaste.PastePlan(
+                self.document, targets[col:], row, text)
+            if plan.extraColumns and createnew is None:
+                if ask:
+                    names = plan.newNames()
+                    ret = qt.QMessageBox.question(
+                        self, _('Paste - Veusz'),
+                        _('The pasted table has %i more columns than are '
+                          'shown. Make new datasets for them (%s)?') % (
+                              plan.extraColumns, ', '.join(names)),
+                        qt.QMessageBox.StandardButton.Yes |
+                        qt.QMessageBox.StandardButton.No |
+                        qt.QMessageBox.StandardButton.Cancel)
+                    if ret == qt.QMessageBox.StandardButton.Cancel:
+                        return False
+                    createnew = ret == qt.QMessageBox.StandardButton.Yes
+                else:
+                    createnew = False
+            op = plan.operation(createnew=bool(createnew))
+            self.document.applyOperation(op)
+        except (labdatapaste.PasteError, RuntimeError) as e:
+            self._message(str(e))
+            return False
+
+        # select what was pasted
+        model = self.datatableview.model()
+        if model is not None:
+            ncols = min(plan.width, len(targets)-col)
+            sel = qt.QItemSelection(
+                model.index(row, col),
+                model.index(row+len(plan.rows)-1, col+max(ncols, 1)-1))
+            self.datatableview.selectionModel().select(
+                sel, qt.QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        return True
+
+    def slotClearCells(self):
+        """Clear the values of the selected cells."""
+        targets = self._columnTargets()
+        if not targets:
+            return
+        ops = []
+        for row, col in self._selectedCells():
+            dsname, colname = targets[col]
+            ds = self.document.data[dsname]
+            if not ds.editable:
+                continue
+            blank = '' if ds.datatype == 'text' else N.nan
+            ops.append(document.OperationDatasetSetVal(
+                dsname, colname, row, blank))
+        if ops:
+            self.document.applyOperation(
+                document.OperationMultiple(ops, descr=_('clear cells')))
+
     def slotDeleteRow(self):
-        """Delete the current row."""
-        self.datatableview.model().removeRows(
-            self.datatableview.currentIndex().row(), 1)
+        """Delete the selected rows."""
+        model = self.datatableview.model()
+        rows = self._selectedRows()
+        if model is None or not rows:
+            return
+        targets = self._columnTargets()
+        if targets is None:
+            return
+        names = []
+        for n, c in targets:
+            if n not in names:
+                names.append(n)
+
+        # contiguous blocks, deleted from the bottom up
+        blocks = []
+        for r in rows:
+            if blocks and blocks[-1][1] == r:
+                blocks[-1][1] = r+1
+            else:
+                blocks.append([r, r+1])
+        ops = []
+        for start, end in reversed(blocks):
+            for n in names:
+                ds = self.document.data[n]
+                if not ds.editable:
+                    continue
+                last = min(end, len(ds.data))
+                if start < last:
+                    ops.append(document.OperationDatasetDeleteRow(
+                        n, start, last-start))
+        if ops:
+            self.document.applyOperation(
+                document.OperationMultiple(ops, descr=_('delete rows')))
 
     def slotInsertRow(self):
-        """Insert a new row."""
-        self.datatableview.model().insertRows(
-            self.datatableview.currentIndex().row(), 1)
+        """Insert as many rows as are selected, above the first."""
+        model = self.datatableview.model()
+        rows = self._selectedRows()
+        if model is None or not rows:
+            return
+        model.insertRows(rows[0], len(rows))
+
+    def sortRows(self, column, descending=False):
+        """Sort the rows of the shown datasets which have the length of
+        the dataset in column, by the values in column."""
+        targets = self._columnTargets()
+        if not targets or column >= len(targets):
+            return
+        keyname, keycol = targets[column]
+        n = len(self.document.data[keyname].data)
+        names = []
+        for name, c in targets:
+            ds = self.document.data[name]
+            if name not in names and ds.editable and len(ds.data) == n:
+                names.append(name)
+        if keyname not in names:
+            self._message(_('Dataset "%s" cannot be edited') % keyname)
+            return
+        self.document.applyOperation(document.OperationDatasetsSortRows(
+            names, keyname, keycol, descending=descending))
+
+    def slotSortRows(self, descending):
+        cur = self.datatableview.currentIndex()
+        if cur.isValid():
+            self.sortRows(cur.column(), descending=descending)
+
+    def fillCells(self, text):
+        """Fill the selected cells: text is a value, or a start and a
+        step separated by a semicolon or spaces (going down each
+        column). Returns True if done."""
+        targets = self._columnTargets()
+        cells = self._selectedCells()
+        if not targets or not cells:
+            return False
+
+        parts = [p for p in text.replace(';', ' ').split() if p]
+        start = step = None
+        if len(parts) == 2:
+            try:
+                start = setting.ui_stringtofloat(parts[0])
+                step = setting.ui_stringtofloat(parts[1])
+            except ValueError:
+                start = step = None
+
+        ops = []
+        firstrow = {}
+        for row, col in cells:
+            firstrow.setdefault(col, row)
+        for row, col in cells:
+            dsname, colname = targets[col]
+            ds = self.document.data[dsname]
+            if not ds.editable:
+                continue
+            if step is not None and ds.datatype != 'text':
+                val = start + step*(row-firstrow[col])
+            else:
+                try:
+                    val = ds.uiConvertToDataItem(text)
+                except ValueError:
+                    self._message(
+                        _('"%s" is not a valid value for dataset "%s"') %
+                        (text, dsname))
+                    return False
+            ops.append(document.OperationDatasetSetVal(
+                dsname, colname, row, val))
+        if ops:
+            self.document.applyOperation(
+                document.OperationMultiple(ops, descr=_('fill cells')))
+        return bool(ops)
+
+    def slotFill(self):
+        text, ok = qt.QInputDialog.getText(
+            self, _('Fill selection - Veusz'),
+            _('Value for every selected cell, or a start and a step '
+              '(such as "0; 0.5") to fill each column downwards:'))
+        if ok and text.strip():
+            self.fillCells(text.strip())
+
+    def goToRow(self, row):
+        """Make row (counted from 1) current and show it."""
+        model = self.datatableview.model()
+        if model is None:
+            return
+        row = max(0, min(row-1, model.rowCount(qt.QModelIndex())-1))
+        col = max(self.datatableview.currentIndex().column(), 0)
+        idx = model.index(row, col)
+        self.datatableview.setCurrentIndex(idx)
+        self.datatableview.scrollTo(idx)
+
+    def slotGoToRow(self):
+        model = self.datatableview.model()
+        if model is None:
+            return
+        nrows = model.rowCount(qt.QModelIndex())
+        row, ok = qt.QInputDialog.getInt(
+            self, _('Go to row - Veusz'), _('Row:'),
+            self.datatableview.currentIndex().row()+1, 1, max(nrows, 1))
+        if ok:
+            self.goToRow(row)
+
+    def slotFormula(self):
+        """Open the Create dialog with an expression using the current
+        column."""
+        targets = self._columnTargets()
+        cur = self.datatableview.currentIndex()
+        name = ''
+        if targets and cur.isValid() and cur.column() < len(targets):
+            name = targets[cur.column()][0]
+        dialog = self.mainwindow.slotDataCreate()
+        dialog.expressionradio.click()
+        if name:
+            dialog.dsedits['data'].setText('`%s`' % name)
+            from ..document.labdatapaste import uniqueName
+            dialog.nameedit.setText(uniqueName(
+                self.document, name.replace(' ', '_') + '_new'))
+        dialog.dsedits['data'].setFocus()
+        return dialog
 
     def slotNewNumericalDataset(self):
         """Add new value dataset."""
@@ -810,15 +1110,21 @@ class DataEditDialog(VeuszDialog):
         """Add new date dataset."""
         self.newDataset( datasets.DatasetDateTime(data=[]) )
 
-    def newDataset(self, ds):
-        """Add new dataset to document."""
-        # get a name for dataset
-        name = _('new dataset')
+    def newDataset(self, ds, name=None):
+        """Add new dataset to document, asking for its name."""
+        from ..document.labdatapaste import uniqueName
+
+        default = uniqueName(self.document, 'new_dataset')
+        if name is None:
+            name, ok = qt.QInputDialog.getText(
+                self, _('New dataset - Veusz'), _('Dataset name:'),
+                qt.QLineEdit.EchoMode.Normal, default)
+            if not ok:
+                return
+        name = name.strip() or default
         if name in self.document.data:
-            count = 1
-            while name in self.document.data:
-                name = _('new dataset %i') % count
-                count += 1
+            self._message(_('A dataset called "%s" exists already') % name)
+            return
 
         # add new dataset
         self.document.applyOperation(
