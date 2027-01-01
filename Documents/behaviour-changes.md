@@ -62,6 +62,11 @@ This lab build adds features to Veusz 4.2.1, and in a few places it also behaves
 | Deleting a dataset that a widget or another dataset uses | Deleted without a word | Veusz says what uses it and asks first |
 | Insert row and Delete row in the data editor | Act on the current row only | Act on every selected row |
 | New dataset in the data editor | Named `new dataset` | Asks for a name, with the default `new_dataset` |
+| Dropping a data file (not a Veusz document) on the window | Refused | Opens the import dialog with the file (see `import-dialog.md`) |
+| Browse in the import dialog | One file | Several files, imported together as one undo step |
+| Result text after an import | Dataset list (the Standard tab also counted failed conversions) | Starts with a summary of rows, empty and unreadable cells, and warnings |
+| Options of the lab import tabs | Back to defaults each time | Remembered per tab; Reset restores the defaults |
+| ISO dates with `Z` or an offset in the CSV tab | Read as text | Read as dates, converted to UTC |
 
 ## Fitting
 
