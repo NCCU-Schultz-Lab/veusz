@@ -179,6 +179,10 @@ class DatasetND(_DatasetBase):
 class DatasetDateTime(_DatasetBase):
     """Date-time dataset for ImportPlugin or DatasetPlugin."""
 
+    # date datasets have no error bars, but tools which use them
+    # expect these attributes
+    serr = perr = nerr = None
+
     def __init__(self, name, data=[]):
         """A date dataset
         name: name of dataset
@@ -840,8 +844,11 @@ class ChopDatasetPlugin(_OneOutputDatasetPlugin):
         """Define fields."""
         self.fields = [
             field.FieldDataset('ds_in', _('Input dataset')),
-            field.FieldInt('start', _('Starting index (from 1)'), default=1),
-            field.FieldInt('num', _('Maximum number of datapoints'), default=1),
+            field.FieldInt(
+                'start', _('Starting index (from 1)'), default=1, minval=1),
+            field.FieldInt(
+                'num', _('Maximum number of datapoints'), default=1,
+                minval=0),
             field.FieldDataset('ds_out', _('Output dataset name')),
         ]
 
@@ -849,8 +856,9 @@ class ChopDatasetPlugin(_OneOutputDatasetPlugin):
         """Do chopping of dataset."""
 
         ds_in = helper.getDataset(fields['ds_in'])
-        start = fields['start']
-        num = fields['num']
+        # index 0 is taken as the first point (not the last)
+        start = max(fields['start'], 1)
+        num = max(fields['num'], 0)
 
         data, serr, perr, nerr = ds_in.data, ds_in.serr, ds_in.perr, ds_in.nerr
 
@@ -921,8 +929,11 @@ class ThinDatasetPlugin(_OneOutputDatasetPlugin):
         """Define fields."""
         self.fields = [
             field.FieldDataset('ds_in', _('Input dataset')),
-            field.FieldInt('start', _('Starting index (from 1)'), default=1),
-            field.FieldInt('interval', _('Interval between data points'), default=1),
+            field.FieldInt(
+                'start', _('Starting index (from 1)'), default=1, minval=1),
+            field.FieldInt(
+                'interval', _('Interval between data points'), default=1,
+                minval=1),
             field.FieldDataset('ds_out', _('Output dataset name')),
         ]
 
@@ -930,8 +941,11 @@ class ThinDatasetPlugin(_OneOutputDatasetPlugin):
         """Do thinning of dataset."""
 
         ds_in = helper.getDataset(fields['ds_in'])
-        start = fields['start']
+        start = max(fields['start'], 1)
         interval = fields['interval']
+        if interval < 1:
+            raise DatasetPluginException(
+                _('The interval must be at least 1'))
 
         data, serr, perr, nerr = ds_in.data, ds_in.serr, ds_in.perr, ds_in.nerr
 
@@ -973,26 +987,33 @@ class MeanDatasetPlugin(_OneOutputDatasetPlugin):
             f = N.isfinite(d.data)
             tot[:len(d.data)][f] += d.data[f]
             num[:len(d.data)][f] += 1
-        data = tot / num
+        with N.errstate(invalid='ignore', divide='ignore'):
+            data = tot / num
 
         def averageError(errtype, fallback=None):
-            """Get average for an error value."""
+            """Get average for an error value.
+
+            Only the errors of values used in the mean are counted.
+            """
             tot = N.zeros(maxlength, dtype=N.float64)
             num = N.zeros(maxlength, dtype=N.int_)
             for d in inds:
+                used = N.isfinite(d.data)
                 vals = getattr(d, errtype)
                 if vals is None and fallback:
                     vals = getattr(d, fallback)
 
                 # add values if not missing
                 if vals is not None:
-                    f = N.isfinite(vals)
-                    tot[:len(f)][f] += (vals[f]) ** 2
-                    num[:len(f)][f] += 1
+                    n = min(len(vals), len(used))
+                    f = N.isfinite(vals[:n]) & used[:n]
+                    tot[:n][f] += (vals[:n][f]) ** 2
+                    num[:n][f] += 1
                 else:
                     # treat as zero errors if missing errors
-                    num[:len(d.data)] += 1
-            return N.sqrt(tot) / num
+                    num[:len(used)][used] += 1
+            with N.errstate(invalid='ignore', divide='ignore'):
+                return N.sqrt(tot) / num
 
         # do error bar handling
         serr = perr = nerr = None
@@ -1030,17 +1051,19 @@ class AddDatasetsPlugin(_OneOutputDatasetPlugin):
             raise DatasetPluginException(_('Requires one or more input datasets'))
         maxlength = max( [len(d.data) for d in inds] )
 
-        # add data where finite
+        # add data: a sum with a missing input is missing (inputs
+        # shorter than the longest are missing at the end)
         data = N.zeros(maxlength, dtype=N.float64)
-        anyfinite = N.zeros(maxlength, dtype=N.bool_)
         for d in inds:
-            f = N.isfinite(d.data)
-            data[:len(d.data)][f] += d.data[f]
-            anyfinite[:len(d.data)][f] = True
-        data[N.logical_not(anyfinite)] = N.nan
+            vals = N.full(maxlength, N.nan)
+            vals[:len(d.data)] = d.data
+            data += vals
 
         # handle error bars
         serr, perr, nerr = combineAddedErrors(inds, maxlength)
+        for err in serr, perr, nerr:
+            if err is not None:
+                err[~N.isfinite(data)] = N.nan
 
         # update output dataset
         self.dsout.update(data=data, serr=serr, perr=perr, nerr=nerr)
@@ -1122,16 +1145,20 @@ class SubtractMeanDatasetPlugin(_OneOutputDatasetPlugin):
         dsin = helper.getDataset(fields['ds_in'])
 
         vals = dsin.data
-        if len(vals) > 0:
-            mean = vals[N.isfinite(vals)].mean()
-            vals = vals - mean
+        serr, perr, nerr = dsin.serr, dsin.perr, dsin.nerr
+        finite = vals[N.isfinite(vals)]
+        if len(finite) > 0:
+            vals = vals - finite.mean()
 
-        if fields['divstddev']:
-            if len(vals) > 0:
-                vals /= vals[N.isfinite(vals)].std()
+            if fields['divstddev']:
+                # error bars are scaled by the same factor as the values
+                std = finite.std()
+                vals = vals / std
+                if serr is not None: serr = serr / std
+                if perr is not None: perr = perr / std
+                if nerr is not None: nerr = nerr / std
 
-        self.dsout.update(
-            data=vals, serr=dsin.serr, perr=dsin.perr, nerr=dsin.nerr)
+        self.dsout.update(data=vals, serr=serr, perr=perr, nerr=nerr)
 
 class SubtractMinimumDatasetPlugin(_OneOutputDatasetPlugin):
     """Dataset plugin to subtract minimum from dataset."""
@@ -1211,21 +1238,58 @@ class MultiplyDatasetsPlugin(_OneOutputDatasetPlugin):
 
         names = fields['ds_in']
         inds = [ helper.getDataset(d) for d in names ]
+        if len(inds) == 0:
+            raise DatasetPluginException(_('Requires one or more input datasets'))
         maxlength = max( [d.data.shape[0] for d in inds] )
 
-        # output data and where data is finite
-        data = N.ones(maxlength, dtype=N.float64)
-        anyfinite = N.zeros(maxlength, dtype=N.bool_)
-        for d in inds:
-            f = N.isfinite(d.data)
-            anyfinite[f] = True
-            data[f] *= d.data[f]
+        # a product with a missing input is missing (inputs shorter
+        # than the longest are missing at the end)
+        def padded(vals):
+            out = N.full(maxlength, N.nan)
+            if vals is not None:
+                out[:len(vals)] = vals[:maxlength]
+            return out
+        values = [padded(d.data) for d in inds]
+        data = N.prod(values, axis=0)
 
-        # where always NaN, make NaN
-        data[N.logical_not(anyfinite)] = N.nan
-
-        # get error bars
-        serr, perr, nerr = combineMultipliedErrors(inds, maxlength, data)
+        # Error bars: the error of each input times the product of
+        # the other inputs, added in quadrature. Unlike fractional
+        # errors, this also works where an input is zero.
+        serr = perr = nerr = None
+        errortype = errorBarType(inds)
+        if errortype != 'none':
+            def others(i):
+                out = N.ones(maxlength)
+                for j, v in enumerate(values):
+                    if j != i:
+                        out = out * v
+                return out
+            def errpart(d, name):
+                e = getattr(d, name)
+                if e is None and name != 'serr':
+                    e = d.serr
+                return N.nan_to_num(N.abs(padded(e))) if e is not None \
+                    else N.zeros(maxlength)
+            if errortype == 'symmetric':
+                serr = N.sqrt(sum(
+                    (errpart(d, 'serr')*others(i))**2
+                    for i, d in enumerate(inds)))
+                serr[~N.isfinite(data)] = N.nan
+            else:
+                # a negative factor swaps the upper and lower errors
+                up = N.zeros(maxlength)
+                down = N.zeros(maxlength)
+                for i, d in enumerate(inds):
+                    o = others(i)
+                    pe = errpart(d, 'perr')*o
+                    ne = errpart(d, 'nerr')*o
+                    pos = o >= 0
+                    up += N.where(pos, pe, ne)**2
+                    down += N.where(pos, ne, pe)**2
+                perr = N.sqrt(up)
+                nerr = -N.sqrt(down)
+                perr[~N.isfinite(data)] = N.nan
+                nerr[~N.isfinite(data)] = N.nan
 
         self.dsout.update(data=data, serr=serr, perr=perr, nerr=nerr)
 
@@ -1384,29 +1448,38 @@ class ExtremesDatasetPlugin(DatasetPlugin):
 
         names = fields['ds_in']
         inds = [ helper.getDataset(d) for d in names ]
+        if len(inds) == 0:
+            raise DatasetPluginException(_('Requires one or more input datasets'))
         maxlength = max( [d.data.shape[0] for d in inds] )
+
+        def padded(vals):
+            # inputs shorter than the longest are missing at the end
+            out = N.full(maxlength, N.nan)
+            out[:len(vals)] = vals
+            return out
 
         minvals = N.zeros(maxlength, dtype=N.float64) + 1e100
         maxvals = N.zeros(maxlength, dtype=N.float64) - 1e100
         anyfinite = N.zeros(maxlength, dtype=N.bool_)
         for d in inds:
-            f = N.isfinite(d.data)
+            data = padded(d.data)
+            f = N.isfinite(data)
             anyfinite[f] = True
 
-            v = d.data
+            v = data
             if fields['errorbars']:
                 if d.serr is not None:
-                    v = v - d.serr
+                    v = v - padded(d.serr)
                 elif d.nerr is not None:
-                    v = v + d.nerr
+                    v = v + padded(d.nerr)
             minvals[f] = N.min( (minvals[f], v[f]), axis=0 )
 
-            v = d.data
+            v = data
             if fields['errorbars']:
                 if d.serr is not None:
-                    v = v + d.serr
+                    v = v + padded(d.serr)
                 elif d.perr is not None:
-                    v = v + d.perr
+                    v = v + padded(d.perr)
             maxvals[f] = N.max( (maxvals[f], v[f]), axis=0 )
 
         minvals[N.logical_not(anyfinite)] = N.nan
@@ -1421,10 +1494,12 @@ class ExtremesDatasetPlugin(DatasetPlugin):
             tot = N.zeros(maxlength, dtype=N.float64)
             num = N.zeros(maxlength, dtype=N.int_)
             for d in inds:
-                f = N.isfinite(d.data)
-                tot[f] += d.data[f]
+                data = padded(d.data)
+                f = N.isfinite(data)
+                tot[f] += data[f]
                 num[f] += 1
-            mean = tot / num
+            with N.errstate(invalid='ignore', divide='ignore'):
+                mean = tot / num
             self.dserror.update(data=mean, nerr=minvals-mean, perr=maxvals-mean)
 
 class CumulativePlugin(_OneOutputDatasetPlugin):
@@ -1625,9 +1700,12 @@ class MovingAveragePlugin(_OneOutputDatasetPlugin):
     name = 'MovingAverage'
     description_short = _('Compute moving average for regularly spaced data')
     description_full = _(
-        'Compute moving average for regularly spaced data.'
+        'Compute moving average for regularly spaced data. '
         'Average is computed either\nside of each data point '
-        'by number of points given.')
+        'by number of points given. Missing values (nan) are '
+        'left out of the averages and stay missing in the output.\n'
+        'When weighting by error bars, points with a zero error bar '
+        'are left out.')
 
     def __init__(self):
         """Define fields."""
@@ -1653,6 +1731,10 @@ class MovingAveragePlugin(_OneOutputDatasetPlugin):
                 weights = 1. / ( (ds_in.perr**2+ds_in.nerr**2)/2. )
         width = fields['width']
         data = qtloops.rollingAverage(ds_in.data, weights, width)
+        # a gap in the input stays a gap in the output
+        data = N.array(data, dtype=N.float64)
+        n = min(len(data), len(ds_in.data))
+        data[:n][N.isnan(ds_in.data[:n])] = N.nan
         self.dsout.update(data=data)
 
 class LinearInterpolatePlugin(_OneOutputDatasetPlugin):
@@ -1665,7 +1747,7 @@ class LinearInterpolatePlugin(_OneOutputDatasetPlugin):
         "Compute linear interpolation of x,y data.\n"
         "Given datasets for y = f(x), compute y' = f(x'), "
         "using linear interpolation.\n"
-        "Assumes x dataset increases in value.")
+        "The x dataset may increase or decrease in value.")
 
     def __init__(self):
         """Define fields."""
@@ -1688,11 +1770,18 @@ class LinearInterpolatePlugin(_OneOutputDatasetPlugin):
         if fields['edgenan']:
             pad = N.nan
 
-        interpol = N.interp(
-            ds_xprime,
-            ds_x[:minlenin], ds_y[:minlenin],
-            left=pad, right=pad
-        )
+        # interp needs increasing x: sort (descending x is common,
+        # for example wavenumbers), leaving out points without x
+        xin, yin = ds_x[:minlenin], ds_y[:minlenin]
+        keep = N.isfinite(xin)
+        xin, yin = xin[keep], yin[keep]
+        order = N.argsort(xin, kind='stable')
+        xin, yin = xin[order], yin[order]
+
+        if len(xin) == 0:
+            interpol = N.full(len(ds_xprime), N.nan)
+        else:
+            interpol = N.interp(ds_xprime, xin, yin, left=pad, right=pad)
 
         self.dsout.update(data=interpol)
 
@@ -1742,20 +1831,30 @@ class ReBinXYPlugin(DatasetPlugin):
         binsize = fields['binsize']
         average = fields['mode'] == 'average'
 
-        def binerr(err):
-            """Compute binned error."""
+        dsy = helper.getDataset(fields['ds_y'])
+        yfinite = N.isfinite(dsy.data)
+
+        def binerr(err, sign=1):
+            """Compute binned error: the errors of the points used are
+            added in quadrature, and divided by their number when
+            averaging."""
             if err is None:
                 return None
-            err2 = qtloops.binData(err**2, binsize, False)
-            cts = qtloops.binData(N.ones(err.shape), binsize, False)
-            return N.sqrt(err2) / cts
+            n = min(len(err), len(yfinite))
+            e2 = N.where(yfinite[:n], N.abs(err[:n])**2, N.nan)
+            err2 = qtloops.binData(e2, binsize, False)
+            out = N.sqrt(err2)
+            if average:
+                cts = qtloops.binData(
+                    N.where(yfinite[:n], 1., N.nan), binsize, False)
+                out = out / cts
+            return sign*out
 
         # bin up data and calculate errors (if any)
-        dsy = helper.getDataset(fields['ds_y'])
         binydata = qtloops.binData(dsy.data, binsize, average)
         binyserr = binerr(dsy.serr)
         binyperr = binerr(dsy.perr)
-        binynerr = binerr(dsy.nerr)
+        binynerr = binerr(dsy.nerr, sign=-1)
 
         self.dssout[0].update(data=binydata, serr=binyserr, perr=binyperr, nerr=binynerr)
 
@@ -1880,7 +1979,7 @@ class SortTextPlugin(_OneOutputDatasetPlugin):
             dout.sort()
 
         if fields['reverse']:
-            dout = dout[::1]
+            dout = dout[::-1]
         self.dsout.update(dout)
 
 class Histogram2D(DatasetPlugin):

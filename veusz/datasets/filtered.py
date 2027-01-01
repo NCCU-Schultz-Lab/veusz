@@ -106,9 +106,14 @@ class DatasetFilterGenerator:
             return [
                 _("Input filter expression non-numeric: '%s'") % self.inexpr]
 
-        filterarr = d.data.astype(N.bool_)
+        # a nan (undefined condition) never keeps a value, whether or
+        # not the filter is inverted
+        vals = N.asarray(d.data, dtype=N.float64)
+        defined = N.logical_not(N.isnan(vals))
+        filterarr = vals != 0
         if self.invert:
             filterarr = N.logical_not(filterarr)
+        filterarr = filterarr & defined
 
         # do filtering of datasets
         log = []
