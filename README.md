@@ -34,6 +34,7 @@ free software under the GNU General Public License, version 2 or later (see
 | `Documents/fill-between.md` | Filling between two curves |
 | `Documents/offset-curves.md` | Offsetting curves for waterfall plots |
 | `Documents/plot-building.md` | Plotting selected datasets in one step, key text from names, second axis, widget tree keys |
+| `Documents/data-editor.md` | Pasting tables into the data editor, column tools, Data panel housekeeping |
 | `Documents/undo-history.md` | Undo history size |
 | `Documents/fit-presets-bounds.md` | Fit presets and parameter bounds |
 | `Documents/fit-report.md` | Fit report: errors, R-squared, residuals, confidence band |
