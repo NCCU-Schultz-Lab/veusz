@@ -283,9 +283,11 @@ class ImportDialog(VeuszDialog):
                     importtab.doImport(
                         self.document, filename, linked, encoding,
                         prefix, suffix, tags)
-        except IOError:
+        except IOError as e:
             qt.QMessageBox.warning(
-                self, _("Veusz"), _("Could not read file"))
+                self, _("Veusz"),
+                _("Could not read file '%s':\n%s") % (
+                    filename, e.strerror or str(e)))
         except Exception:
             # show exception dialog
             d = exceptiondialog.ExceptionDialog(sys.exc_info(), self)

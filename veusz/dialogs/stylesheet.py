@@ -106,7 +106,7 @@ class StylesheetDialog(VeuszDialog):
             [_('Veusz stylesheet (*.vst)')], _('Save stylesheet'))
         if filename:
             try:
-                f = open(filename, 'w')
+                f = open(filename, 'w', encoding='utf8')
                 self.document.exportStyleSheet(f)
                 f.close()
                 self.recentButton.addFile(filename)

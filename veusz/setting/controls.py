@@ -667,25 +667,40 @@ class Choice(qt.QComboBox):
         if self.completer():
             self.completer().setCaseSensitivity(qt.Qt.CaseSensitivity.CaseSensitive)
 
+        # text shown when the control last matched the setting, so
+        # that losing focus only sends a change if the user edited it
+        self._showntext = self.currentText()
+
+    def focusInEvent(self, *args):
+        """Remember the text so that unchanged text is not resent."""
+        qt.QComboBox.focusInEvent(self, *args)
+        self._showntext = self.currentText()
+
     def focusOutEvent(self, *args):
         """Allows us to check the contents of the widget."""
         qt.QComboBox.focusOutEvent(self, *args)
-        self.slotActivated('')
+        # Only send the text if the user changed it. Resending the
+        # displayed text would copy the first widget's value to the
+        # others when several widgets are selected.
+        if self.currentText() != self._showntext:
+            self.slotActivated('')
 
     def slotActivated(self, val):
         """If a different item is chosen."""
 
-        text = self.currentText()
+        shown = text = self.currentText()
 
         # convert to ui text if set
         if self.uilist is not None:
-            idx = self.uilist.index(text)
-            if idx >= 0:
-                text = self.vallist[idx]
+            try:
+                text = self.vallist[self.uilist.index(text)]
+            except ValueError:
+                pass
 
         try:
             val = self.setting.fromUIText(text)
             styleClear(self)
+            self._showntext = shown
             self.sigSettingChanged.emit(self, self.setting, val)
 
         except utils.InvalidType:
@@ -698,15 +713,17 @@ class Choice(qt.QComboBox):
 
         # convert to ui text
         if self.uilist is not None:
-            idx = self.vallist.index(text)
-            if idx >= 0:
-                text = self.uilist[idx]
+            try:
+                text = self.uilist[self.vallist.index(text)]
+            except ValueError:
+                pass
 
         index = self.findText(text)
         if index >= 0:
             self.setCurrentIndex(index)
         if self.isEditable():
             self.setEditText(text)
+        self._showntext = self.currentText()
 
 class ChoiceSwitch(Choice):
     """Show or hide other settings based on value."""
@@ -813,11 +830,20 @@ class MultiLine(qt.QTextEdit):
         docheight = min(self.heightmax, max(self.heightmin, docheight))
         self.setFixedHeight(int(docheight))
 
+    def focusInEvent(self, *args):
+        """Remember the text so that unchanged text is not resent."""
+        qt.QTextEdit.focusInEvent(self, *args)
+        self._showntext = self.toPlainText()
+
     def focusOutEvent(self, *args):
         """Allows us to check the contents of the widget."""
         qt.QTextEdit.focusOutEvent(self, *args)
 
         text = self.toPlainText()
+        # do not resend unchanged text (would copy the first widget's
+        # value to the others when several widgets are selected)
+        if text == getattr(self, '_showntext', None):
+            return
         try:
             val = self.setting.fromUIText(text)
             styleClear(self)
@@ -830,6 +856,7 @@ class MultiLine(qt.QTextEdit):
     def onModified(self):
         """called when the setting is changed remotely"""
         self.setPlainText( self.setting.toUIText() )
+        self._showntext = self.toPlainText()
 
 class Notes(MultiLine):
     """For editing notes."""
@@ -2061,8 +2088,9 @@ class Filename(qt.QWidget):
         retn = qt.QFileDialog.getOpenFileName(
             self, title, self.edit.text(), filefilter)
 
-        if retn:
-            filename = retn[0]
+        # the dialog returns (filename, filter); filename is empty on cancel
+        filename = retn[0]
+        if filename:
             self.sigSettingChanged.emit(self, self.setting, filename)
 
     def validateAndSet(self):
@@ -2106,20 +2134,35 @@ class FontFamily(qt.QFontComboBox):
         # if a different item is selected
         self.textActivated[str].connect(self.slotActivated)
 
+    def focusInEvent(self, *args):
+        """Remember the text so that unchanged text is not resent."""
+        qt.QFontComboBox.focusInEvent(self, *args)
+        self._showntext = self.currentText()
+
     def focusOutEvent(self, *args):
         """Allows us to check the contents of the widget."""
         qt.QFontComboBox.focusOutEvent(self, *args)
-        self.slotActivated('')
+        # only send a change if the user edited the text
+        if self.currentText() != self._showntext:
+            self.slotActivated('')
 
     def slotActivated(self, val):
         """Update setting if a different item is chosen."""
         newval = self.currentText()
+        self._showntext = newval
         self.sigSettingChanged.emit(self, self.setting, newval)
 
     @qt.pyqtSlot()
     def onModified(self):
         """Make control reflect chosen setting."""
-        self.setCurrentFont( qt.QFont(self.setting.toUIText()) )
+        family = self.setting.toUIText()
+        self.setCurrentFont( qt.QFont(family) )
+        # If the font is not installed, the combo shows a substitute.
+        # Keep showing the setting's own name, so the document's font
+        # is not replaced by the substitute.
+        if self.isEditable() and self.currentText() != family:
+            self.setEditText(family)
+        self._showntext = self.currentText()
 
 class FontStyle(qt.QComboBox):
     """Font style associated with font family."""

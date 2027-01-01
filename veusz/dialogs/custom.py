@@ -292,7 +292,7 @@ class CustomDialog(VeuszDialog):
             [_('Veusz document (*.vsz)')], _('Save custom definitions'))
         if filename:
             try:
-                with open(filename, 'w') as f:
+                with open(filename, 'w', encoding='utf8') as f:
                     self.document.evaluate.saveCustomFile(f)
                 self.recentButton.addFile(filename)
             except EnvironmentError as e:

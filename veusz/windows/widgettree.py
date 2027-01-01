@@ -76,6 +76,9 @@ class WidgetTreeModel(qt.QAbstractItemModel):
 
     """
 
+    # emitted when a rename is refused: (index, name typed, reason)
+    sigRenameRefused = qt.pyqtSignal(qt.QModelIndex, str, str)
+
     def __init__(self, document, parent=None):
         """Initialise using document."""
 
@@ -257,12 +260,24 @@ class WidgetTreeModel(qt.QAbstractItemModel):
 
         widget = index.internalPointer().widget
 
+        # name unchanged: nothing to do
+        if name == widget.name:
+            return True
+
         # check symbols in name
         if not utils.validateWidgetName(name):
+            self.sigRenameRefused.emit(
+                index, name,
+                _("Cannot rename to '%s': a name must not be empty, "
+                  "start or end with a space, or contain '/'") % name)
             return False
 
         # check name not already used
         if widget.parent.hasChild(name):
+            self.sigRenameRefused.emit(
+                index, name,
+                _("Cannot rename to '%s': another widget here already "
+                  "has that name") % name)
             return False
 
         # actually rename the widget

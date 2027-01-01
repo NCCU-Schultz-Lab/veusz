@@ -277,7 +277,12 @@ class MainWindow(qt.QMainWindow):
         else:
             # get list of vsz files dropped
             urls = [u.toLocalFile() for u in mime.urls()]
-            urls = [u for u in urls if os.path.splitext(u)[1] == '.vsz']
+            exts = {'.vsz'}
+            if h5py is not None:
+                exts.add('.vszh5')
+            urls = [
+                u for u in urls
+                if os.path.splitext(u)[1].lower() in exts]
             return urls
 
     def setupDefaultDoc(self, mode):
@@ -1230,10 +1235,15 @@ class MainWindow(qt.QMainWindow):
             filters += [_('Veusz HDF5 document files (*.vszh5)')]
         filename = self.fileSaveDialog(filters, _('Save as'))
         if filename:
+            # keep the old name if the save fails
+            oldfilename = self.filename
             self.filename = filename
-            self.updateTitlebar()
-
-            return self.slotFileSave()
+            if self.slotFileSave():
+                self.updateTitlebar()
+                self.addRecentFile(filename)
+                return True
+            self.filename = oldfilename
+            return False
         else:
             return False
 

@@ -1337,3 +1337,45 @@ class OperationDatasetHistogram(Operation):
                 document.setData(self.outvalues, self.oldvaluesds)
         else:
             document.deleteData(self.outvalues)
+
+class OperationDataReloadLinked(Operation):
+    """Reload linked datasets from their files, so that the reload
+    can be undone (the datasets as they were are put back)."""
+
+    descr = _('reload linked data')
+
+    def __init__(self, filenames=None):
+        """filenames: if a set, only reload from these files."""
+        self.filenames = filenames
+        self.olddata = None
+        self.newdata = None
+        self.result = ([], {})
+
+    @staticmethod
+    def _restore(document, data):
+        """Make the datasets of the document those in data."""
+        for name in list(document.data):
+            if data.get(name) is not document.data[name]:
+                document.deleteData(name)
+        for name, ds in data.items():
+            if document.data.get(name) is not ds:
+                document.setData(name, ds)
+
+    def do(self, document):
+        self.olddata = dict(document.data)
+        if self.newdata is None:
+            # first time: actually read the files
+            try:
+                self.result = document.reloadLinkedDatasetsNoUndo(
+                    self.filenames)
+            except Exception:
+                self._restore(document, self.olddata)
+                raise
+            self.newdata = dict(document.data)
+        else:
+            # redo: put back what was read, without reading again
+            self._restore(document, self.newdata)
+        return self.result
+
+    def undo(self, document):
+        self._restore(document, self.olddata)
