@@ -791,7 +791,9 @@ class CommandInterface(qt.QObject):
         quality is a quality parameter for jpeg output
         backcolor is the background color for bitmap files, which is a name or
          a #RRGGBBAA value (red, green, blue, alpha)
-        pdfdpi is the dpi to use when exporting eps or pdf files
+        pdfdpi is the dpi to use when exporting eps or pdf files (the
+         closest resolution Qt can write is used, which is normally 72;
+         the size of the drawing on the page does not depend on it)
         svgdpi is the dpi to use when exporting svg files
         svgtextastext: write text in SVG as text, rather than curves
         transparent: if True, do not draw page or graph backgrounds and

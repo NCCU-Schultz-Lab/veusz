@@ -56,6 +56,8 @@ MARKER = '@@labtest '
 FEATURE_NAMES = {
     SELFTEST: _('Plot drawing (comparison with reference plots)'),
     'test_dataexport.py': _('Dataset export (CSV, TSV, Excel)'),
+    'test_datafidelity.py': _(
+        'Data kept exact (saving, linked imports, CSV blanks, PDF size)'),
     'test_figureexport.py': _('Figure export, copy as picture, batch export'),
     'test_fitpresets.py': _('Fit presets and parameter bounds'),
     'test_fitreport.py': _('Fit report'),

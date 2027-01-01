@@ -1,5 +1,6 @@
 #    Copyright (C) 2011 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -76,6 +77,12 @@ class ImportParamsBase:
             newp[k] = getattr(self, k)
         return self.__class__(**newp)
 
+def _isNothing(val):
+    """Is val None, or empty text or an empty container?"""
+    return val is None or (
+        isinstance(val, (str, bytes, list, tuple, dict, set, frozenset))
+        and len(val) == 0 )
+
 class LinkedFileBase:
     """A base class for linked files containing common routines."""
 
@@ -122,11 +129,28 @@ class LinkedFileBase:
         )
 
         for par, val in plist:
-            if ( val and
-                 (par not in p.defaults or p.defaults[par] != val) and
-                 par not in fixedparams and
-                 par != 'tags' ):
+            if par in fixedparams or par == 'tags':
+                continue
 
+            if par in p.defaults:
+                # A parameter with a known default is written if it
+                # differs from the default. This includes values such
+                # as False, 0 and '', which used to be left out. None
+                # and empty text or containers count as the same
+                # "nothing given" value.
+                default = p.defaults[par]
+                write = not (
+                    val == default or
+                    (_isNothing(val) and _isNothing(default)) )
+            else:
+                # There is no known default for an extra parameter
+                # (the options of an import plugin), so it is always
+                # written, or an option which is off, zero or empty
+                # would be replaced by the default of the plugin when
+                # the document is loaded.
+                write = True
+
+            if write:
                 if par in renameparams:
                     par = renameparams[par]
                 args.append('%s=%s' % (par, utils.rrepr(val)))

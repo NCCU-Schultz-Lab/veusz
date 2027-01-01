@@ -160,7 +160,11 @@ class ExportPDFRunnable(ExportRunnable):
         """Do the export."""
         printer = qt.QPrinter()
         printer.setOutputFormat(qt.QPrinter.OutputFormat.PdfFormat)
-        printer.setResolution(self.aexport.pdfdpi)
+        # The printer has to use the resolution which the pages were
+        # laid out at (see AsyncExport.getDPI), or the drawing comes
+        # out at the wrong scale on the page. This is the supported
+        # resolution closest to the pdfdpi asked for.
+        printer.setResolution(int(round(self.phelpers[0].dpi[0])))
         printer.setFullPage(True)
         printer.setColorMode(
             qt.QPrinter.ColorMode.Color if self.aexport.color else qt.QPrinter.ColorMode.GrayScale)

@@ -1,5 +1,6 @@
 #    Copyright (C) 2016 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -24,7 +25,7 @@ import numpy as N
 
 from .. import utils
 
-from .commonfn import _, dsPreviewHelper
+from .commonfn import _, dsPreviewHelper, exactFloatText
 from .base import DatasetConcreteBase
 
 class DatasetNDBase(DatasetConcreteBase):
@@ -54,12 +55,16 @@ class DatasetNDBase(DatasetConcreteBase):
         return len(self.data) == 0
 
     def datasetAsText(self, fmt='%g', join='\t'):
-        """Dataset as text for copy, paste, etc."""
+        """Dataset as text for copy, paste, etc.
+        fmt is a format specifier, or a function to convert a value
+        to text.
+        """
+        conv = fmt if callable(fmt) else (lambda v: fmt % v)
         def fmtrecurse(arr):
             if arr.ndim == 0:
-                return fmt % arr + '\n'
+                return conv(arr) + '\n'
             elif arr.ndim == 1:
-                out = [fmt % v for v in arr]
+                out = [conv(v) for v in arr]
                 return join.join(out)
             else:
                 out = []
@@ -92,7 +97,9 @@ class DatasetND(DatasetNDBase):
             # here so we record this unambiguously
             shape = ' '.join((str(d) for d in self.data.shape))
             fileobj.write("shape %s\n" % shape)
-        fileobj.write(self.datasetAsText(fmt='%e', join=' '))
+        # numbers are written as the shortest text which reads back as
+        # exactly the same number, so saving loses no precision
+        fileobj.write(self.datasetAsText(fmt=exactFloatText, join=' '))
         fileobj.write("''')\n")
 
     def saveDataDumpToHDF5(self, group, name):

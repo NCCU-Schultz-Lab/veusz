@@ -1,5 +1,6 @@
 #    Copyright (C) 2006 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -247,9 +248,10 @@ class ReadCSV:
 
         # blank value
         if col.strip() == '':
-            if self.params.blanksaredata:
-                # keep track of blanks above autodetected data
-                self.colblanks[colnum] += 1
+            # Keep track of blanks above autodetected data. They are
+            # put back below when a value is found, so that the values
+            # stay on the same rows as those of the other columns.
+            self.colblanks[colnum] += 1
             # skip back to next value
             raise _NextValue()
 
@@ -267,18 +269,34 @@ class ReadCSV:
     def _handleFailedConversion(self, colnum, col):
         """If conversion from text to data type fails."""
         if col.strip() == '':
-            # skip blanks unless blanksaredata is set
             if self.params.blanksaredata:
                 # assumes a numeric data type
                 self.data[self.colnames[colnum]].append(N.nan)
+            else:
+                # The blank is not dropped yet. If a value follows in
+                # this column, the blank becomes a nan (see
+                # _addPendingBlanks), so that later values are not
+                # moved up a row. Blanks at the end of a column are
+                # never followed by a value, and are left out.
+                self.colblanks[colnum] += 1
         else:
             if self.params.headermode == '1st':
                 # no more headers, so fill with invalid number
+                self._addPendingBlanks(colnum)
                 self.data[self.colnames[colnum]].append(N.nan)
             else:
                 # start a new dataset if conversion failed
                 coltype, name = self._getNameAndColType(colnum, col)
                 self._setNameAndType(colnum, name.strip(), coltype)
+
+    def _addPendingBlanks(self, colnum):
+        """Add values for the blank cells passed over in a column
+        since its last value."""
+        num = self.colblanks[colnum]
+        if num:
+            blank = '' if self.coltypes[colnum] == 'string' else N.nan
+            self.data[self.colnames[colnum]].extend([blank]*num)
+            self.colblanks[colnum] = 0
 
     def _handleVal(self, colnum, col):
         """Handle a value from the file.
@@ -322,6 +340,7 @@ class ReadCSV:
 
         else:
             # conversion succeeded - append number to data
+            self._addPendingBlanks(colnum)
             self.data[self.colnames[colnum]].append(v)
 
     def readData(self):
@@ -358,8 +377,9 @@ class ReadCSV:
         self.nametypes = {}
         # ignore lines after headers
         self.colignore = {}
-        # keep track of how many blank values before 1st data for auto
-        # type detection
+        # keep track of how many blank values have been passed over in
+        # each column, above the 1st data (for auto type detection)
+        # or since the last value
         self.colblanks = {}
 
         # iterate over each line (or column)
@@ -369,12 +389,24 @@ class ReadCSV:
             except StopIteration:
                 break
 
+            # A row which is blank in every column is left out as a
+            # whole (unless blanks are data), as this does not move
+            # the values of one column against another.
+            wholeblank = (
+                not par.readrows and not par.blanksaredata and
+                all(col.strip() == '' for col in line) )
+            if wholeblank:
+                oldblanks = dict(self.colblanks)
+
             # iterate over items on line
             for colnum, col in enumerate(line):
                 try:
                     self._handleVal(colnum, col)
                 except _NextValue:
                     pass
+
+            if wholeblank:
+                self.colblanks = oldblanks
 
     def setData(self, outmap, linkedfile=None):
         """Set the read-in datasets in the dict outmap."""

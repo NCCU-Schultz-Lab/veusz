@@ -1,5 +1,6 @@
 #    Copyright (C) 2016 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -24,7 +25,8 @@ import numpy as N
 
 from .commonfn import (
     _, dsPreviewHelper, copyOrNone, convertNumpy,
-    convertNumpyAbs, convertNumpyNegAbs, datasetNameToDescriptorName)
+    convertNumpyAbs, convertNumpyNegAbs, datasetNameToDescriptorName,
+    exactFloatsText)
 from .base import DatasetConcreteBase, DatasetException
 
 from .. import utils
@@ -230,7 +232,14 @@ class Dataset(Dataset1DBase):
             descriptor += ',-'
 
         fileobj.write( "ImportString(%s,'''\n" % repr(descriptor) )
-        fileobj.write( self.datasetAsText(fmt='%e', join=' ') )
+        # each value is written as the shortest text which reads back
+        # as exactly the same number, so saving loses no precision
+        cols = [
+            N.asarray(c, dtype=N.float64).tolist()
+            for c in (self.data, self.serr, self.perr, self.nerr)
+            if c is not None ]
+        fileobj.write(''.join([
+            exactFloatsText(line) + '\n' for line in zip(*cols) ]))
         fileobj.write( "''')\n" )
 
     def saveDataDumpToHDF5(self, group, name):

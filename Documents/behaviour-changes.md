@@ -11,6 +11,16 @@ This lab build adds features to Veusz 4.2.1, and in a few places it also behaves
 | Export dialog presets | Not present | Applying a preset changes the page size of the document. Edit > Undo restores it | A journal preset sets the size the figure is drawn at, not only the size of the file |
 | Log contour levels when the data minimum is zero or negative | Poor or no levels | The automatic minimum is the smallest positive value | Only affects cases that standard Veusz drew badly |
 
+| PDF, EPS and PS export at a resolution other than 72 dpi | The drawing is shrunk into the top-left corner of the page (at 150 dpi, the default of `Export()` in scripts and of `veusz --export`, to 48 percent of its size) | The drawing fills the page at any resolution | A fix. The resolution setting has no visible effect on a PDF, because Qt writes PDF at 72 dpi only |
+
+## Saving and importing data
+
+| Area | Standard Veusz | This build | Why |
+| --- | --- | --- | --- |
+| Numbers of datasets stored in a `.vsz` document | Written with 7 significant figures, so `1000000.1` and `1000000.2` both come back as `1000000` | Written as the shortest text that reads back as exactly the same number | A saved document must hold the data it was given. Standard Veusz reads these documents without any difference. Files with many long numbers are larger; short numbers such as `0.1` take less room than before |
+| Saving a linked import made with an import plugin (Lab CSV, Excel, JCAMP-DX and the others) | Options that are off, zero or empty are left out of the document, so the plugin uses its defaults for them when the document is opened again | Every option is saved | A document must open with the data it was saved with |
+| Blank cell in the standard CSV import, with "Treat blanks as data values" off | The cell is dropped and every value below it in the column moves up one row | A blank cell with a value below it in its column is read as a missing value (NaN, or empty text). Blank cells at the end of a column and rows that are blank in every column are still left out | Values on one row of the file must stay together. A linked CSV file that has such gaps now gives longer datasets with NaN in the gaps |
+
 ## Working in the window
 
 | Area | Standard Veusz | This build |

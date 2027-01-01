@@ -1,5 +1,6 @@
 #    Copyright (C) 2013 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -125,7 +126,11 @@ def ImportFileCSV(comm, filename,
     encoding: encoding used in file
     headerignore: number of lines to ignore after header text
     rowsignore: number of rows to ignore at top of file
-    blanksaredata: treats blank lines in csv files as blank data values
+    blanksaredata: treats blank lines in csv files as blank data values.
+      Without it, a blank cell which has a value below it in its column
+      is still read as a nan (so that rows stay in step), but blank
+      cells at the end of a column and rows which are entirely blank
+      are left out.
     numericlocale: format to use for reading numbers
     dateformat: format for interpreting dates
     headermode: 'multi': multiple headers allowed in file
