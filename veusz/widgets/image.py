@@ -330,16 +330,22 @@ class Image(plotters.GenericPlotter):
                 dev = 1.
             return (c-dev, c+dev)
 
+        # automatic limits from the finite values (none: 0 to 1)
+        finite = None
+        if data is not None and len(data.data) != 0:
+            finite = data.data[N.isfinite(data.data)]
+            if len(finite) == 0:
+                finite = None
         minval = s.min
         if minval == 'Auto':
-            if data is not None and len(data.data) != 0:
-                minval = N.nanmin(data.data)
+            if finite is not None:
+                minval = finite.min()
             else:
                 minval = 0.
         maxval = s.max
         if maxval == 'Auto':
-            if data is not None and len(data.data) != 0:
-                maxval = N.nanmax(data.data)
+            if finite is not None:
+                maxval = finite.max()
             else:
                 maxval = minval + 1
 

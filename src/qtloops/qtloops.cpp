@@ -461,7 +461,9 @@ QImage resampleNonlinearImage(const QImage& img,
   int iy=0;
   for(int oy=0; oy<yw; ++oy)
     {
-      while( yedge(yedge.dim-2-iy)<=oy+y0+0.5 && iy<yedge.dim-1 )
+      // test the bound first, so that no element beyond the edge
+      // arrays or the last image row is read
+      while( iy<yedge.dim-2 && yedge(yedge.dim-2-iy)<=oy+y0+0.5 )
         ++iy;
 
       QRgb* oscanline = reinterpret_cast<QRgb*>(outimg.scanLine(oy));
@@ -470,7 +472,7 @@ QImage resampleNonlinearImage(const QImage& img,
       int ix=0;
       for(int ox=0; ox<xw; ++ox)
         {
-          while( xedge(ix+1)<=ox+x0+0.5 && ix<xedge.dim-1 )
+          while( ix<xedge.dim-2 && xedge(ix+1)<=ox+x0+0.5 )
             ++ix;
 
           oscanline[ox] = iscanline[ix];

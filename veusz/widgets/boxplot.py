@@ -84,11 +84,14 @@ class _Stats:
             self.botwhisker = cleaned.min()
             self.topwhisker = cleaned.max()
         elif whiskermode == '1.5IQR':
+            # the whiskers reach the furthest values within 1.5 times
+            # the interquartile range of the box (this also works when
+            # the quartiles are equal)
             iqr = self.topquart - self.botquart
-            eltop = N.searchsorted(cleaned, self.topquart+1.5*iqr)-1
-            self.topwhisker = cleaned[eltop]
-            elbot = max(N.searchsorted(cleaned, self.botquart-1.5*iqr), 0)
-            self.botwhisker = cleaned[elbot]
+            self.topwhisker = cleaned[
+                cleaned <= self.topquart+1.5*iqr].max()
+            self.botwhisker = cleaned[
+                cleaned >= self.botquart-1.5*iqr].min()
         elif whiskermode == '1 stddev':
             stddev = N.std(cleaned)
             self.topwhisker = self.mean+stddev

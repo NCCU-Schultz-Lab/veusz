@@ -52,8 +52,12 @@ def fltStr(v, prec=2):
         val = '0'
     return val
 
+_xml_invalid_re = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
+
 def escapeXML(text):
     """Escape special characters in XML."""
+    # control characters are not allowed in XML 1.0 at all
+    text = _xml_invalid_re.sub('', text)
     # we have swap & with an unused character, so we can replace it later
     text = text.replace('&', '\ue001')
     text = text.replace('<', '&lt;')

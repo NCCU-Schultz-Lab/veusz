@@ -54,7 +54,12 @@ class AxisTicksBase:
          is tuple as returned in self.interval after calling getTicks()
         """
 
-        # clip to sensible range
+        # clip to sensible range (an undefined range, for example from
+        # data which are all nan, becomes 0 to 1)
+        if not N.isfinite(minval) and not N.isinf(minval):
+            minval = 0.
+        if not N.isfinite(maxval) and not N.isinf(maxval):
+            maxval = minval + 1.
         self.minval = max(min(minval, 1e100), -1e100)
         self.maxval = max(min(maxval, 1e100), -1e100)
 
@@ -103,17 +108,25 @@ class AxisTicks(AxisTicksBase):
     def _calcTickValues( self, minval, maxval, delta ):
         """Compute the tick values, given minval, maxval and delta."""
 
-        startmult = int( math.ceil( minval / delta ) )
-        stopmult = int( math.floor( maxval / delta ) )
-
+        startmult, stopmult = self._tickMults(minval, maxval, delta)
         return N.arange(startmult, stopmult+1) * delta
+
+    @staticmethod
+    def _tickMults(minval, maxval, delta):
+        """First and last multiples of delta within minval to maxval.
+
+        The ratios are rounded slightly, as floating point gives for
+        example 0.6/0.1 = 5.999..., which would lose the tick at the
+        end of an axis from 0 to 0.6.
+        """
+        startmult = int( math.ceil( minval / delta - 1e-9 ) )
+        stopmult = int( math.floor( maxval / delta + 1e-9 ) )
+        return startmult, stopmult
 
     def _tickNums(self, minval, maxval, delta):
         """Calculate number of ticks between minval and maxval with delta."""
 
-        startmult = int( math.ceil( minval / delta ) )
-        stopmult = int( math.floor( maxval / delta ) )
-
+        startmult, stopmult = self._tickMults(minval, maxval, delta)
         return (stopmult-startmult)+1
 
     def _calcNoTicks( self, interval, logdelta ):
@@ -303,9 +316,15 @@ class AxisTicks(AxisTicksBase):
             # which intervals we'll accept for major ticks
             intervals = AxisTicks.allowed_intervals_log
 
-            # transform range into log space
-            self.minval = N.log10( self.minval )
-            self.maxval = N.log10( self.maxval )
+            # transform range into log space (a range which is not
+            # positive becomes 1 to 10)
+            with N.errstate(all='ignore'):
+                self.minval = N.log10( self.minval )
+                self.maxval = N.log10( self.maxval )
+            if not N.isfinite(self.minval):
+                self.minval = 0.
+            if not N.isfinite(self.maxval) or self.maxval < self.minval:
+                self.maxval = self.minval + 1.
         else:
             # which linear intervals we'll allow
             intervals = AxisTicks.allowed_intervals_linear

@@ -760,10 +760,23 @@ class PointPlotter(GenericPlotter):
         # clip poly to the rectangle and return the parts
         polys = qtloops.clipPolyline(bigclip, poly)
 
+        def finite(pol):
+            r = pol.boundingRect()
+            return all(N.isfinite(v) for v in (
+                r.left(), r.top(), r.width(), r.height()))
+
         # add each part as a bezier
         path = qt.QPainterPath()
         for lpoly in polys:
-            if len(lpoly) >= 2:
+            # A part with a non-finite coordinate (which extreme values
+            # can give) would make the curve fitting never return
+            if len(lpoly) >= 2 and not finite(lpoly):
+                cleaned = qt.QPolygonF()
+                for pt in lpoly:
+                    if N.isfinite(pt.x()) and N.isfinite(pt.y()):
+                        cleaned.append(pt)
+                lpoly = cleaned
+            if len(lpoly) >= 2 and finite(lpoly):
                 if beziertype == "tight-Bezier":
                     npts = qtloops.bezier_fit_cubic_tight(lpoly, 0.5)
                 else:

@@ -77,6 +77,11 @@ class ExportRunnable(qt.QRunnable):
             self.doExport()
         except (RuntimeError, EnvironmentError) as e:
             self.aexport.exception = e
+        except Exception as e:
+            # any other error must not escape the thread, which would
+            # end the program
+            self.aexport.exception = RuntimeError(
+                '%s: %s' % (type(e).__name__, str(e)))
 
     def renderPage(self, dev, phelper):
         """Render page, clipping."""
@@ -97,6 +102,8 @@ class ExportBitmapRunnable(ExportRunnable):
         fmt = ext.lstrip('.') # setFormat() doesn't want the leading '.'
         if fmt == 'jpeg':
             fmt = 'jpg'
+        elif fmt == 'tif':
+            fmt = 'tiff'
 
         # create real output image
         size = self.phelpers[0].pagesize
@@ -151,7 +158,10 @@ class ExportBitmapRunnable(ExportRunnable):
         if fmt != 'png':
             writer.setQuality(self.aexport.quality)
 
-        writer.write(image)
+        if not writer.write(image):
+            raise RuntimeError(
+                "Could not write '%s': %s" % (
+                    self.filename, writer.errorString()))
 
 class ExportPDFRunnable(ExportRunnable):
     """Runnable task to export a PDF file."""
@@ -183,6 +193,10 @@ class ExportPDFRunnable(ExportRunnable):
         updateSize(self.phelpers[0])
 
         painter = qt.QPainter(printer)
+        if not painter.isActive():
+            # for example, the folder does not exist, or the file is
+            # open (and locked) in another program
+            raise RuntimeError("Could not write '%s'" % self.filename)
         for i, phelper in enumerate(self.phelpers):
             if i>0:
                 updateSize(phelper)
@@ -451,7 +465,8 @@ class AsyncExport(qt.QObject):
                 res = 72
             return (res, res)
 
-        elif ext in {'.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.xpm', '.webp'}:
+        elif ext in {'.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.tif',
+                     '.xpm', '.webp'}:
             return (self.bitmapdpi, self.bitmapdpi)
 
         elif ext == '.svg':
@@ -480,6 +495,9 @@ class AsyncExport(qt.QObject):
         sync: if True, then do not execute in different thread."""
 
         ext = os.path.splitext(filename)[1].lower()
+        if ext == '.emf' and not hasemf:
+            raise RuntimeError(
+                'EMF export needs the optional pyemf3 package')
         dpi = self.getDPI(ext)
 
         # render each page to a PaintHelper
@@ -502,6 +520,7 @@ class AsyncExport(qt.QObject):
             '.jpeg': ExportBitmapRunnable,
             '.bmp': ExportBitmapRunnable,
             '.tiff': ExportBitmapRunnable,
+            '.tif': ExportBitmapRunnable,
             '.xpm': ExportBitmapRunnable,
             '.webp': ExportBitmapRunnable,
 
@@ -523,7 +542,10 @@ def printPages(doc, printer, pages, scaling=1., antialias=False, setsizes=False)
     setsizes: Set page size on printer to page sizes
     """
 
-    if not pages:
+    # This all assumes that only pages can go into the root widget
+    visible = set(doc.getVisiblePages())
+    filtpages = [page for page in pages if page in visible]
+    if not filtpages:
         return
 
     dpi = (printer.logicalDpiX(), printer.logicalDpiY())
@@ -540,16 +562,12 @@ def printPages(doc, printer, pages, scaling=1., antialias=False, setsizes=False)
             printer.setPageLayout(layout)
         return size
 
-    size = getUpdateSize(pages[0])
+    size = getUpdateSize(filtpages[0])
 
     painter = painthelper.DirectPainter(printer)
     if antialias:
         painter.setRenderHint(qt.QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(qt.QPainter.RenderHint.TextAntialiasing, True)
-
-    # This all assumes that only pages can go into the root widget
-    visible = set(doc.getVisiblePages())
-    filtpages = [page for page in pages if page in visible]
 
     for count, page in enumerate(filtpages):
         psize = doc.pageSize(page, dpi=dpi, integer=False, scaling=scaling)
@@ -560,7 +578,7 @@ def printPages(doc, printer, pages, scaling=1., antialias=False, setsizes=False)
         # start new pages between each page
         if count < len(filtpages)-1:
             # set page size before newPage!
-            size = getUpdateSize(pages[count+1])
+            size = getUpdateSize(filtpages[count+1])
             printer.newPage()
 
     painter.end()
