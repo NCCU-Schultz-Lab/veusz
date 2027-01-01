@@ -25,7 +25,7 @@ import numpy as N
 
 from .. import utils
 
-from .commonfn import _, dsPreviewHelper, convertNumpy
+from .commonfn import _, dsPreviewHelper, convertNumpy, exactFloatsText
 from .base import (
     DatasetConcreteBase, DatasetException, DatasetExpressionException)
 
@@ -262,29 +262,25 @@ class Dataset2D(Dataset2DBase):
         """Write the 2d dataset to the file given."""
 
         fileobj.write("ImportString2D(%s, '''\n" % repr(name))
+        # numbers are written as the shortest text which reads back as
+        # exactly the same number, so saving loses no precision
         if self.xcent is not None:
-            fileobj.write(
-                "xcent %s\n" %
-                " ".join(("%e" % v for v in self.xcent)) )
+            fileobj.write("xcent %s\n" % exactFloatsText(self.xcent))
         elif self.xedge is not None:
-            fileobj.write(
-                "xedge %s\n" %
-                " ".join(("%e" % v for v in self.xedge)) )
+            fileobj.write("xedge %s\n" % exactFloatsText(self.xedge))
         else:
-            fileobj.write("xrange %e %e\n" % tuple(self.xrange))
+            fileobj.write("xrange %s\n" % exactFloatsText(self.xrange))
 
         if self.ycent is not None:
-            fileobj.write(
-                "ycent %s\n" %
-                " ".join(("%e" % v for v in self.ycent)) )
+            fileobj.write("ycent %s\n" % exactFloatsText(self.ycent))
         elif self.yedge is not None:
-            fileobj.write(
-                "yedge %s\n" %
-                " ".join(("%e" % v for v in self.yedge)) )
+            fileobj.write("yedge %s\n" % exactFloatsText(self.yedge))
         else:
-            fileobj.write("yrange %e %e\n" % tuple(self.yrange))
+            fileobj.write("yrange %s\n" % exactFloatsText(self.yrange))
 
-        fileobj.write(self.datasetAsText(fmt='%e', join=' '))
+        # write rows backwards, so lowest y comes first
+        for row in self.data[::-1]:
+            fileobj.write(exactFloatsText(row) + '\n')
         fileobj.write("''')\n")
 
     def saveDataDumpToHDF5(self, group, name):

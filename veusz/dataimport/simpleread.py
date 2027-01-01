@@ -1,5 +1,6 @@
 #    Copyright (C) 2004 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -469,7 +470,7 @@ class CSVStream(Stream):
                 v, ok = self.locale.toDouble(t)
                 if ok:
                     # add on converted text - yuck - double conversion
-                    self.remainingline.append('%e' % v)
+                    self.remainingline.append(repr(v))
                 else:
                     self.remainingline.append(t)
         return True

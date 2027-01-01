@@ -1,5 +1,6 @@
 #    Copyright (C) 2016 Jeremy S. Sanders
 #    Email: Jeremy Sanders <jeremy@jeremysanders.net>
+#    Changed by the NCCU Schultz Lab in 2027 (see the git history for details).
 #
 #    This file is part of Veusz.
 #
@@ -54,6 +55,19 @@ def convertNumpy(a, dims=1):
         else:
             raise ValueError("Only %i-dimensional arrays or lists allowed" % dims)
     return a
+
+def exactFloatText(val):
+    """Return the shortest text which converts back to exactly the
+    same floating point number as val (nan and inf are written as
+    nan, inf and -inf)."""
+    return repr(float(val))
+
+def exactFloatsText(vals, join=' '):
+    """Return exactFloatText of each of vals, separated by join."""
+    if isinstance(vals, N.ndarray):
+        # conversion to Python floats in one step is much faster
+        vals = vals.tolist()
+    return join.join([repr(float(v)) for v in vals])
 
 def convertNumpyAbs(a):
     """Convert to numpy 64 bit positive values, if possible."""
