@@ -100,7 +100,15 @@ class OperationDataImportPlugin(base.OperationDataImportBase):
         # stick back together the plugin parameter object
         plugparams = plugins.ImportPluginParams(
             p.filename, p.encoding, pparams)
+        # a plugin may report cells it could not read, by dataset
+        # name, and messages about the data
+        plugin.importinvalids = {}
+        plugin.importwarnings = []
         results = plugin.doImport(plugparams)
+        self.outwarnings += list(getattr(plugin, 'importwarnings', []))
+        for name, count in getattr(plugin, 'importinvalids', {}).items():
+            if count:
+                self.outinvalids[p.prefix + name + p.suffix] = count
 
         # make link for file
         LF = None

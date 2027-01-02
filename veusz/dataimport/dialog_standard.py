@@ -101,16 +101,9 @@ class ImportTabStandard(importdialog.ImportTab):
 
         # tell the user what happened
         # failures in conversion
-        lines = []
-        for var, count in op.outinvalids.items():
-            if count != 0:
-                lines.append(
-                    _('%i conversions failed for dataset "%s"') %
-                    (count, var))
-        if len(lines) != 0:
-            lines.append('')
-
-        lines += self.dialog.retnDatasetInfo(op.outnames, linked, filename)
+        # (counted in the summary at the top)
+        lines = self.dialog.retnDatasetInfo(
+            op.outnames, linked, filename, op=op)
 
         self.previewedit.setPlainText( '\n'.join(lines) )
 

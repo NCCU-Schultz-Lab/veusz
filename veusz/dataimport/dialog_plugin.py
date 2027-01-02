@@ -67,6 +67,21 @@ class ImportTabPlugins(importdialog.ImportTab):
         self.pluginType.currentIndexChanged[int].connect(self.pluginChanged)
 
         self.fields = []
+        # plugin whose field controls are shown
+        self.fieldsplugin = None
+
+        # the preview says what will be read, so give it most of the
+        # height; the block of options scrolls if there is no room
+        lay = self.layout()
+        idx = lay.indexOf(self.pluginParams)
+        lay.removeWidget(self.pluginParams)
+        self.paramscroll = qt.QScrollArea()
+        self.paramscroll.setWidgetResizable(True)
+        self.paramscroll.setFrameShape(qt.QFrame.Shape.NoFrame)
+        self.paramscroll.setWidget(self.pluginParams)
+        lay.insertWidget(idx, self.paramscroll)
+        lay.setStretchFactor(self.groupBox_2, 3)
+        lay.setStretchFactor(self.paramscroll, 2)
 
         # load previous plugin
         idx = -1
@@ -121,6 +136,9 @@ class ImportTabPlugins(importdialog.ImportTab):
         if self.promote is None:
             setting.settingdb['import_plugin'] = plugin.name
 
+        # remember the options of the plugin shown before
+        self.saveShownFields()
+
         # delete old controls
         layout = self.pluginParams.layout()
         for line in self.fields:
@@ -141,11 +159,72 @@ class ImportTabPlugins(importdialog.ImportTab):
             self.fields.append(cntrls)
             self.connectPreviewUpdate(cntrls[1])
 
+        # put back the values last used with this plugin
+        self.fieldsplugin = plugin
+        self.restoreFields(plugin)
+
         # update label
         self.pluginDescr.setText(
             "%s (%s)\n%s" %
             (plugin.name, plugin.author, plugin.description))
 
+        self.dialog.slotUpdatePreview()
+
+    def restoreFields(self, plugin):
+        """Set the controls to the field values remembered for plugin."""
+        saved = setting.settingdb.get(
+            'import_plugin_fields', {}).get(plugin.name, {})
+        for field, cntrls in zip(plugin.fields, self.fields):
+            if field.name in saved:
+                try:
+                    field.setControlVal(cntrls, saved[field.name])
+                except Exception:
+                    # a value which no longer fits the field
+                    pass
+
+    def saveShownFields(self):
+        """Remember the values in the shown field controls."""
+        plugin = getattr(self, 'fieldsplugin', None)
+        if plugin is None or not getattr(self, "fields", None):
+            return
+        try:
+            fields = {
+                f.name: f.getControlResults(c)
+                for f, c in zip(plugin.fields, self.fields)}
+        except Exception:
+            return
+        self.rememberFields(plugin, fields)
+
+    def hideEvent(self, event):
+        """Remember the options when the tab or dialog is hidden."""
+        self.saveShownFields()
+        importdialog.ImportTab.hideEvent(self, event)
+
+    def rememberFields(self, plugin, fields):
+        """Remember field values used with plugin for next time."""
+        def simple(v):
+            if isinstance(v, (list, tuple)):
+                return all(simple(x) for x in v)
+            return isinstance(v, (str, int, float, bool))
+        allsaved = dict(setting.settingdb.get('import_plugin_fields', {}))
+        allsaved[plugin.name] = {
+            k: v for k, v in fields.items() if simple(v)}
+        setting.settingdb['import_plugin_fields'] = allsaved
+
+    def reset(self):
+        """Put the plugin's fields back to their defaults and forget
+        the values remembered for it."""
+        plugin = self.getSelectedPlugin()
+        if plugin is None:
+            return
+        allsaved = dict(setting.settingdb.get('import_plugin_fields', {}))
+        allsaved.pop(plugin.name, None)
+        setting.settingdb['import_plugin_fields'] = allsaved
+        for field, cntrls in zip(plugin.fields, self.fields):
+            try:
+                field.setControlVal(cntrls, field.default)
+            except Exception:
+                pass
         self.dialog.slotUpdatePreview()
 
     def connectPreviewUpdate(self, cntrl):
@@ -212,13 +291,10 @@ class ImportTabPlugins(importdialog.ImportTab):
 
         # feature feedback
         utils.feedback.importcts['plugin'] += 1
+        self.rememberFields(self.getSelectedPlugin(), fields)
 
-        out = [_('Imported data for datasets:')]
-        for ds in op.outnames:
-            out.append( '%s: %s' % (
-                ds,
-                doc.data[ds].description())
-            )
+        out = self.dialog.retnDatasetInfo(
+            list(op.outnames), linked, filename, op=op)
         if op.outcustoms:
             out.append('')
             out.append(_('Set custom definitions:'))

@@ -316,6 +316,9 @@ class OperationDataImportBase:
             if self.params.renames and name in self.params.renames:
                 del self.outdatasets[name]
                 self.outdatasets[self.params.renames[name]] = ds
+                if name in self.outinvalids:
+                    self.outinvalids[self.params.renames[name]] = \
+                        self.outinvalids.pop(name)
 
         # only remember the parts we need
         self.olddatasets = [

@@ -260,6 +260,12 @@ def dateStrToRegularExpression(instr):
         # save as an optional group
         out.append( '(?:%s)?' % p )
 
+    # an optional time zone after the time: Z or an offset such as
+    # +02:00 or -0500 (the time is then converted to UTC)
+    if 'h' in instr:
+        out.append(
+            r'(?(hh)(?:\s?(?P<tz>Z|[+-][0-9]{2}(?::?[0-9]{2})?))?)')
+
     # return final expression
     return r'^\s*%s\s*$' % (''.join(out))
 
@@ -314,6 +320,15 @@ def dateREMatchToDate(match):
     # convert to python datetime object
     d = datetime.datetime(
         oyear, omon, oday, ohour, omin, osec, omicrosec)
+
+    # time zone offset: convert to UTC
+    tz = grps.get('tz')
+    if tz and tz != 'Z':
+        sign = -1 if tz[0] == '-' else 1
+        digits = tz[1:].replace(':', '')
+        mins = int(digits[:2])*60 + (int(digits[2:4]) if len(digits) > 2
+                                      else 0)
+        d -= sign * datetime.timedelta(minutes=mins)
 
     # return to veusz float time
     return datetimeToFloat(d)

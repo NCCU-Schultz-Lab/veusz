@@ -164,11 +164,21 @@ class ImportDialog(VeuszDialog):
         self.clipbutton.clicked.connect(self.slotClipButtonClicked)
         self.updateClipPreview()
 
+        # several files at once, dropped files, and choosing the tab
+        # from a typed file name
+        from . import labimportfiles
+        self.filelist = labimportfiles.FileListPanel(self)
+        self.verticalLayout_4.insertWidget(1, self.filelist)
+        self.setAcceptDrops(True)
+        self._guessedfor = None
+        self.filenameedit.lineEdit().editingFinished.connect(
+            self.slotFilenameEdited)
+
     def slotBrowseClicked(self):
         """Browse for a data file."""
 
-        fd = qt.QFileDialog(self, _('Browse data file'))
-        fd.setFileMode( qt.QFileDialog.FileMode.ExistingFile )
+        fd = qt.QFileDialog(self, _('Browse data files'))
+        fd.setFileMode( qt.QFileDialog.FileMode.ExistingFiles )
 
         # collect filters from tabs
         filters = [_('All files (*)')]
@@ -196,13 +206,48 @@ class ImportDialog(VeuszDialog):
         # update filename if changed
         if fd.exec() == qt.QDialog.DialogCode.Accepted:
             ImportDialog.dirname = fd.directory().absolutePath()
-            self.filenameedit.replaceAndAddHistory( fd.selectedFiles()[0] )
             setting.settingdb['import_filterbrowse'] = fd.selectedNameFilter()
+            self.setImportFiles(fd.selectedFiles())
+
+    def setImportFiles(self, files):
+        """Choose the file (or files) to import, as Browse or a drop
+        does: the first goes in the file name box and the tab is
+        guessed from it. With several files, they are listed and the
+        prefix is set to keep their datasets apart."""
+        files = list(files)
+        if not files:
+            return
+        self.filelist.setFiles(files if len(files) > 1 else [])
+        if len(files) > 1 and not self.prefixcombo.currentText().strip():
+            self.prefixcombo.setEditText('$FILENAME_')
+        self.filenameedit.replaceAndAddHistory(files[0])
+        self.guessImportTab()
+
+    def slotFilenameEdited(self):
+        """Choose the tab from the extension of a typed file name."""
+        filename = self.filenameedit.text()
+        if filename != self._guessedfor and os.path.isfile(filename):
             self.guessImportTab()
+
+    def dragEnterEvent(self, event):
+        """Accept dropped files."""
+        from . import labimportfiles
+        docs, data = labimportfiles.droppedFiles(event.mimeData())
+        if data:
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        """Use dropped files as the files to import."""
+        from . import labimportfiles
+        docs, data = labimportfiles.droppedFiles(event.mimeData())
+        if data:
+            event.acceptProposedAction()
+            self.setImportFiles(data)
 
     def guessImportTab(self):
         """Guess import tab based on filename."""
         filename = self.filenameedit.text()
+        self._guessedfor = filename
 
         base, ftype = os.path.splitext(filename)
         # strip off any gz, bz2 extensions to get real extension
@@ -289,6 +334,10 @@ class ImportDialog(VeuszDialog):
         prefix, suffix = self.getPrefixSuffix(filename)
         tags = self.tagcombo.currentText().split()
 
+        if self.filelist.isActive() and filename != '{clipboard}':
+            self.importFileList(importtab, linked, encoding, tags)
+            return
+
         nundo = len(self.document.historyundo)
         try:
             with utils.OverrideCursor():
@@ -307,6 +356,24 @@ class ImportDialog(VeuszDialog):
             # show exception dialog
             d = exceptiondialog.ExceptionDialog(sys.exc_info(), self)
             d.exec()
+
+    def importFileList(self, importtab, linked, encoding, tags):
+        """Import every file in the list with the current tab."""
+        from . import labimportfiles
+        treeedit = getattr(self.mainwindow, 'treeedit', None)
+        widget = treeedit.selwidgets[0] if (
+            treeedit is not None and treeedit.selwidgets) else None
+        with utils.OverrideCursor():
+            with self.document.suspend():
+                op, results = labimportfiles.importFiles(
+                    self, importtab, self.filelist.files, linked,
+                    encoding, tags, plot=self.plotcheckbox.isChecked(),
+                    widget=widget)
+        self.filelist.showResults(results)
+        graph = getattr(op, 'result', None) if op is not None else None
+        if graph is not None and treeedit is not None:
+            treeedit.selectWidget(graph)
+        return op, results
 
     def plotImported(self, nundo):
         """Plot the datasets made by the import, if it added an
@@ -327,10 +394,20 @@ class ImportDialog(VeuszDialog):
         if graph is not None and treeedit is not None:
             treeedit.selectWidget(graph)
 
-    def retnDatasetInfo(self, dsnames, linked, filename):
-        """Return a list of information for the dataset names given."""
+    def retnDatasetInfo(self, dsnames, linked, filename, op=None):
+        """Return a list of information for the dataset names given.
 
-        lines = [_('Imported data for datasets:')]
+        If the import operation op is given, the list starts with a
+        summary of rows, empty and unreadable cells and warnings."""
+
+        lines = []
+        if op is not None:
+            from ..dataimport import labimportsummary
+            lines += labimportsummary.operationSummaryLines(
+                self.document, op)
+            if lines:
+                lines.append('')
+        lines.append(_('Imported data for datasets:'))
         dsnames.sort()
         for name in dsnames:
             ds = self.document.getData(name)

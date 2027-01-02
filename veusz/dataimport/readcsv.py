@@ -141,6 +141,9 @@ class ReadCSV:
         self.data = {}
         # messages about what was done to the data
         self.warnings = []
+        # number of cells of each dataset which could not be read and
+        # were set to NaN
+        self.invalids = {}
 
     def _generateName(self, column):
         """Generate a name for a column."""
@@ -338,7 +341,9 @@ class ReadCSV:
                 # the name of a new dataset: otherwise the rest of
                 # the column would silently move to another dataset.
                 self._addPendingBlanks(colnum)
-                self.data[self.colnames[colnum]].append(N.nan)
+                name = self.colnames[colnum]
+                self.data[name].append(N.nan)
+                self.invalids[name] = self.invalids.get(name, 0) + 1
             else:
                 # start a new dataset if conversion failed
                 coltype, name = self._getNameAndColType(colnum, col)

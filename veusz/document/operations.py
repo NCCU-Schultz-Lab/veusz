@@ -1024,6 +1024,127 @@ class OperationDatasetSetVal(Operation):
         datacol[self.row] = self.oldval
         ds.changeValues(self.columnname, datacol)
 
+class OperationDatasetSetValues(Operation):
+    """Set a run of values in a column of a 1D dataset, starting at a
+    row, lengthening the dataset if the values run past its end."""
+
+    descr = _('paste values')
+
+    def __init__(self, datasetname, columnname, startrow, values):
+        """Set rows startrow onwards of column columnname to values
+        (already converted to the dataset's type). Rows added at the
+        end have no value (NaN, or empty text) in the other columns.
+        """
+        self.datasetname = datasetname
+        self.columnname = columnname
+        self.startrow = startrow
+        self.values = list(values)
+
+    @staticmethod
+    def _blank(ds):
+        return '' if ds.datatype == 'text' else N.nan
+
+    def do(self, document):
+        ds = document.data[self.datasetname]
+        if self.columnname not in ds.columns:
+            raise RuntimeError('Invalid column name for dataset')
+
+        oldlen = len(ds.data)
+        end = self.startrow + len(self.values)
+        self.added = max(0, end - oldlen)
+        if self.added:
+            blank = self._blank(ds)
+            ds.insertRows(oldlen, self.added, {
+                col: [blank]*self.added for col in ds.columns
+                if getattr(ds, col) is not None})
+
+        col = getattr(ds, self.columnname)
+        self.newcolumn = col is None
+        if self.newcolumn:
+            col = N.zeros(len(ds.data), dtype=N.float64)
+        elif isinstance(col, list):
+            col = list(col)
+        else:
+            col = N.array(col)
+        self.oldvals = col[self.startrow:end]
+        self.oldvals = (
+            list(self.oldvals) if isinstance(col, list)
+            else N.array(self.oldvals))
+        col[self.startrow:end] = self.values
+        ds.changeValues(self.columnname, col)
+
+    def undo(self, document):
+        ds = document.data[self.datasetname]
+        end = self.startrow + len(self.values)
+        if self.newcolumn:
+            setattr(ds, self.columnname, None)
+            document.setData(self.datasetname, ds)
+        else:
+            col = getattr(ds, self.columnname)
+            col = list(col) if isinstance(col, list) else N.array(col)
+            col[self.startrow:end] = self.oldvals
+            ds.changeValues(self.columnname, col)
+        if self.added:
+            ds.deleteRows(len(ds.data)-self.added, self.added)
+
+class OperationDatasetsSortRows(Operation):
+    """Reorder the rows of 1D datasets of equal length together, in the
+    order that sorts one column of one of them."""
+
+    descr = _('sort rows')
+
+    def __init__(self, datasetnames, keyname, keycolumn='data',
+                 descending=False):
+        self.datasetnames = list(datasetnames)
+        self.keyname = keyname
+        self.keycolumn = keycolumn
+        self.descending = descending
+
+    @staticmethod
+    def _permute(ds, order):
+        for col in ds.columns:
+            vals = getattr(ds, col)
+            if vals is None:
+                continue
+            if isinstance(vals, list):
+                newvals = [vals[i] for i in order]
+            else:
+                newvals = N.array(vals)[order]
+            setattr(ds, col, newvals)
+        ds.document.modifiedData(ds)
+
+    def do(self, document):
+        key = getattr(document.data[self.keyname], self.keycolumn)
+        if isinstance(key, list):
+            # text: sort case-insensitively, keeping equal values in order
+            order = sorted(range(len(key)), key=lambda i: key[i].lower())
+            order = N.array(order, dtype=int)
+        else:
+            # numbers and dates: NaN last in either direction
+            key = N.array(key, dtype=N.float64)
+            order = N.argsort(key, kind='stable')
+        if self.descending:
+            if isinstance(key, N.ndarray):
+                finite = order[~N.isnan(key[order])]
+                nans = order[N.isnan(key[order])]
+                order = N.concatenate((finite[::-1], nans))
+            else:
+                order = order[::-1]
+        self.order = order
+        n = len(order)
+        for name in self.datasetnames:
+            ds = document.data[name]
+            if len(ds.data) != n:
+                raise RuntimeError(
+                    'Datasets to sort together must have the same length')
+        for name in self.datasetnames:
+            self._permute(document.data[name], order)
+
+    def undo(self, document):
+        inverse = N.argsort(self.order)
+        for name in self.datasetnames:
+            self._permute(document.data[name], inverse)
+
 class OperationDatasetSetVal2D(Operation):
     """Set a value in a 2D dataset."""
 

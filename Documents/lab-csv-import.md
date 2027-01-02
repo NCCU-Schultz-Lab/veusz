@@ -18,7 +18,7 @@ built-in **CSV** tab is still there and unchanged.
 | Preamble | Lines above the table (instrument settings, `Key: value` lines, notes) are skipped. |
 | Header rows | Up to three rows directly above the data, read by default as long name, units and comments. Units go into the dataset name, such as `Absorbance (a.u.)`. A header line starting with `#` works too. A header row of numbers (such as temperatures over spectra columns) is recognised. |
 | Column types | Numbers become numeric datasets, ISO dates (and the local date format) become date datasets, anything else becomes a text dataset (usable as bar or point labels). |
-| Missing values | Blank cells, `NaN`, `NA`, `N/A`, `#N/A`, `--`, `-`, `null` and spreadsheet error values become NaN. A few stray text cells in a numeric column also become NaN. |
+| Missing values | Blank cells, `NaN`, `NA`, `N/A`, `#N/A`, `--`, `-`, `null` and spreadsheet error values become NaN. A few stray text cells in a numeric column also become NaN, and the import summary counts them as unreadable cells. A row with such a cell does not end the data: the rows above it are still data, not header rows. |
 | Error bars | A column headed `+-` (or `±`) holds symmetric errors for the column before it; `+` and `-` columns hold asymmetric errors, as in the built-in CSV import. With *Error column suffixes* set to, say, `SD, _err`, a column named `Intensity SD` becomes the error bars of `Intensity`. |
 | Odd rows | Short rows are padded with NaN, blank lines inside the data are skipped, a trailing delimiter does not make an empty dataset, text lines after the data (footers) are ignored, repeated column names get `_2`, `_3`, ... |
 
@@ -40,9 +40,10 @@ start.
 | Put comments in dataset names | off | Turn on to tell apart columns with the same name, such as two `Absorbance` columns with comments `run 1` and `run 2`. |
 | Error column suffixes | empty | Error columns are named after their data column, such as `Intensity SD` or `y_err`. Comma separated. |
 | Read date columns as dates | on | Turn off to keep dates as text. |
+| Date format | empty | Dates are not ISO (`2026-03-01 12:00`, with or without a `Z` or `+02:00` time zone). Give the layout with the CSV tab's codes, such as `DD/MM/YYYY\| \|hh:mm`. |
 | Import text columns | on | Turn off to read every column as numbers (text cells become NaN). |
 
-The general options of the dialog (prefix, suffix, link to file, tags) work
+The options are remembered for the next time the dialog opens; **Reset** restores the defaults. The general options of the dialog (prefix, suffix, link to file, tags) work
 as for any import. Linked imports reload with **Data → Reload**.
 
 ## From a script

@@ -58,6 +58,15 @@ This lab build adds features to Veusz 4.2.1, and in a few places it also behaves
 | Opening a `.csv` or `.tsv` file in the import dialog | The CSV tab | The Lab CSV tab, which guesses the delimiter, decimal comma and header rows (see `lab-csv-import.md`). The standard CSV tab is still there |
 | Move up and Move down with several widgets selected | Only the first selected widget moves | All selected widgets move, in one undo step (see `plot-building.md`) |
 | Delete and F2 keys in the widget tree or plot | Nothing (Delete and Rename had no key) | Delete the selected widgets, and rename the selected widget. They do not act while typing in a text box |
+| Search box of the Data panel | Matches case | Ignores case (see `data-editor.md`) |
+| Deleting a dataset that a widget or another dataset uses | Deleted without a word | Veusz says what uses it and asks first |
+| Insert row and Delete row in the data editor | Act on the current row only | Act on every selected row |
+| New dataset in the data editor | Named `new dataset` | Asks for a name, with the default `new_dataset` |
+| Dropping a data file (not a Veusz document) on the window | Refused | Opens the import dialog with the file (see `import-dialog.md`) |
+| Browse in the import dialog | One file | Several files, imported together as one undo step |
+| Result text after an import | Dataset list (the Standard tab also counted failed conversions) | Starts with a summary of rows, empty and unreadable cells, and warnings |
+| Options of the lab import tabs | Back to defaults each time | Remembered per tab; Reset restores the defaults |
+| ISO dates with `Z` or an offset in the CSV tab | Read as text | Read as dates, converted to UTC |
 
 ## Fitting
 
